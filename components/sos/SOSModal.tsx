@@ -10,17 +10,17 @@ interface SOSModalProps {
 }
 
 const CONTACTS = [
-  { name: 'College Security',  phone: '0422-123456',     icon: '🏫' },
-  { name: 'Transport Office',  phone: '0422-234567',     icon: '🚌' },
-  { name: 'Police Control',    phone: '100',             icon: '👮' },
-  { name: 'Emergency Contact', phone: '+91 98765 00001', icon: '👨‍👩‍👧' },
+  { name: 'College Security',  phone: 'Demo contact (no number)',     icon: '🏫' },
+  { name: 'Transport Office',  phone: 'Demo contact (no number)',     icon: '🚌' },
+  { name: 'Police Control',    phone: 'Demo contact (no number)',             icon: '👮' },
+  { name: 'Emergency Contact', phone: 'Demo contact (no number)', icon: '👨‍👩‍👧' },
 ];
 
 type Phase = 'active' | 'responding' | 'confirming' | 'resolving' | 'resolved';
 
 export default function SOSModal({
   onDismiss,
-  userName = 'Priya Sharma',
+  userName = 'Demo Student 09',
   busId = 'BUS-01',
   location = 'Town Hall Stop',
 }: SOSModalProps) {
@@ -56,8 +56,8 @@ export default function SOSModal({
       <div className="sos-overlay">
         <div className="sos-resolved-card">
           <div className="sos-check">✓</div>
-          <h2 className="sos-resolved-title">Emergency Resolved</h2>
-          <p className="sos-resolved-sub">All contacts have been notified that the emergency has been resolved.</p>
+          <h2 className="sos-resolved-title">SOS Demonstration Ended</h2>
+          <p className="sos-resolved-sub">The local alarm and simulated alert have ended.</p>
           <p className="sos-resolved-hint">Closing automatically…</p>
         </div>
         <style>{SOS_STYLES}</style>
@@ -82,8 +82,8 @@ export default function SOSModal({
             <div className="sos-ring sos-ring-2" />
             <div className="sos-icon-btn">SOS</div>
           </div>
-          <h2 className="sos-title">Emergency Alert Active</h2>
-          <p className="sos-subtitle">Help is being dispatched to your location</p>
+          <h2 className="sos-title">SOS Demonstration Active</h2>
+          <p className="sos-subtitle">This is a simulation. For real emergencies, contact local emergency services directly.</p>
           <div className="sos-timer">
             <span className="sos-timer-dot" />
             <span className="sos-timer-text">{fmt(elapsed)}</span>
@@ -106,7 +106,7 @@ export default function SOSModal({
 
           {/* Contacts */}
           <div className="sos-contacts">
-            <p className="sos-contacts-heading">Notifying Emergency Contacts</p>
+            <p className="sos-contacts-heading">Simulated Contact Notifications</p>
             {CONTACTS.map((c, i) => (
               <div key={c.name} className={`sos-contact ${i <= contactIdx ? 'sos-contact--active' : ''}`}>
                 <span className="sos-contact-icon">{c.icon}</span>
@@ -115,7 +115,7 @@ export default function SOSModal({
                   <span className="sos-contact-phone">{c.phone}</span>
                 </div>
                 <span className="sos-contact-status">
-                  {i <= contactIdx ? (i < contactIdx ? '✓ Done' : 'Alerting…') : 'Pending'}
+                  {i <= contactIdx ? (i < contactIdx ? '✓ Simulated' : 'Simulating…') : 'Pending'}
                 </span>
               </div>
             ))}
@@ -124,8 +124,8 @@ export default function SOSModal({
           {/* Status */}
           <div className={`sos-status ${phase === 'responding' ? 'sos-status--ok' : ''}`}>
             {phase === 'responding'
-              ? '✅ Response team dispatched — Help is on the way'
-              : '🚨 Emergency services being contacted…'}
+              ? '✅ Simulated response complete'
+              : 'Simulating an emergency response…'}
           </div>
         </div>
 
@@ -146,7 +146,7 @@ export default function SOSModal({
             {muted ? '🔇 Alarm Muted' : '🔇 Mute Alarm Only'}
           </button>
           <p className="sos-footer-hint">
-            Stopping the alert notifies all contacts the emergency is resolved.
+            Stopping the demo ends the local alarm.
           </p>
         </div>
 
@@ -159,14 +159,13 @@ export default function SOSModal({
             <div className="sos-confirm-icon">⚠️</div>
             <h3 className="sos-confirm-title">Stop Emergency Alert?</h3>
             <p className="sos-confirm-body">
-              This will stop the alarm and notify all contacts that the emergency has been resolved.
-              Only cancel if you are safe.
+              This will stop the local alarm and end the demonstration.
             </p>
             <button className="sos-confirm-safe" onClick={handleConfirmedCancel}>
-              ✅ Yes, I'm Safe — Stop Alert
+              ✅ Yes, I&apos;m Safe — Stop Alert
             </button>
             <button className="sos-confirm-continue" onClick={handleContinue}>
-              🚨 Continue Emergency
+              🚨 Continue Demonstration
             </button>
           </div>
         </div>

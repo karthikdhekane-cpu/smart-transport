@@ -57,7 +57,7 @@ const INITIAL_LOGS: ActivityLog[] = [
     id: 'al3',
     timestamp: Date.now() - 5 * 60 * 60 * 1000,
     actorId: 'student1',
-    actorName: 'Priya Sharma',
+    actorName: 'Demo Student 09',
     actorRole: 'student',
     action: 'sos_triggered',
     entity: 'sos',
@@ -86,7 +86,7 @@ const INITIAL_LOGS: ActivityLog[] = [
     action: 'driver_assigned',
     entity: 'driver',
     entityId: 'd1',
-    description: 'Driver Rajesh Kumar assigned to BUS-01',
+    description: 'Driver Demo Driver 04 assigned to BUS-01',
     severity: 'info',
   },
 ];

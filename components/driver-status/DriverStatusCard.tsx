@@ -11,7 +11,7 @@ const statusConfig = {
   },
   idle: {
     label: 'Idle',
-    icon: ' parking',
+    icon: '🅿️',
     color: 'bg-[#FFD700]',
     text: 'text-[#FFD700]',
     subtext: 'Awaiting assignment',

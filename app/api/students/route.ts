@@ -1,52 +1,40 @@
+import { requireUserRole, validateEntityFields, requireStudentBus } from '../entity-validation';
 // Student API - CRUD operations
 
 import { NextRequest, NextResponse } from 'next/server';
-import { adminFirestore, adminAuth } from '@/lib/firebase-admin';
+import { apiFailure, assignedBusIds, authorizeRequest, readApiBody, requireId } from '@/lib/api-auth';
 import { StudentRepository } from '@/features/backend/repositories/StudentRepository';
 
 const repository = new StudentRepository();
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
+    const authorization = await authorizeRequest(request, ['admin', 'driver']);
+    if (!authorization.ok) return authorization.response;
+    let students;
+    if (authorization.user.role === 'driver') {
+      const [busId] = await assignedBusIds(authorization.user);
+      if (!busId) return NextResponse.json({ error: 'Driver is not assigned to a bus' }, { status: 403 });
+      students = (await repository.getByBus(busId)).map(({ id, name, rollNo, busId }) => ({ id, name, rollNo, busId }));
+    } else {
+      students = await repository.getAll();
     }
 
-    const idToken = authHeader.substring(7);
-    
-    try {
-      await adminAuth?.verifyIdToken(idToken);
-    } catch (error) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-
-    const students = await repository.getAll();
-    
     return NextResponse.json(
       { students },
       { status: 200 }
     );
   } catch (error: any) {
-    console.error('Get students error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to get students' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const body = await request.json();
+    const authorization = await authorizeRequest(request, ['admin']);
+    if (!authorization.ok) return authorization.response;
+    const body = await readApiBody(request, ['rollNo', 'busId', 'userId', 'name']);
+    validateEntityFields(body);
     const { rollNo, busId, userId, name } = body;
 
     if (!rollNo) {
@@ -56,8 +44,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    await requireStudentBus(busId);
+    await requireUserRole(userId, 'student');
     const student = await repository.create({
-      userId: userId || 'default-user',
+      userId: userId || '',
       name: name || 'Unknown Student',
       rollNo,
       busId: busId || '',
@@ -68,38 +58,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       { status: 201 }
     );
   } catch (error: any) {
-    console.error('Create student error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to create student' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.substring(7);
-    
-    try {
-      await adminAuth?.verifyIdToken(idToken);
-    } catch (error) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-
-    const body = await request.json();
+    const authorization = await authorizeRequest(request, ['admin']);
+    if (!authorization.ok) return authorization.response;
+    const body = await readApiBody(request, ['studentId']);
     const { studentId } = body;
 
     if (!studentId) {
@@ -109,12 +76,12 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const success = await repository.delete(studentId);
+    const success = await repository.delete(requireId(studentId));
     
     if (!success) {
       return NextResponse.json(
         { error: 'Failed to delete student' },
-        { status: 500 }
+        { status: 404 }
       );
     }
 
@@ -123,11 +90,6 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
       { status: 200 }
     );
   } catch (error: any) {
-    console.error('Delete student error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to delete student' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }

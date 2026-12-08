@@ -13,7 +13,7 @@ const navItems = [
 ];
 
 export default function NotificationsPage() {
-  const [notifications, setNotifications] = useState<import('@/features/notifications/types').NotificationItem[]>(() => notificationService.getAllNotifications());
+  const [notifications, setNotifications] = useState<import('@/features/notifications/types').NotificationItem[]>([]);
   const [filter, setFilter] = useState('all');
   const mountedRef = useRef(true);
 
@@ -53,7 +53,7 @@ export default function NotificationsPage() {
   const unreadCount = notifications.filter(n => !n.read).length;
 
   return (
-    <DashboardLayout role="student" navItems={navItems} userName="Priya Sharma">
+    <DashboardLayout role="student" navItems={navItems} userName="Demo Student 09">
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>

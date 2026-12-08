@@ -23,11 +23,14 @@ export default function ParentDashboard() {
   const { busStates } = useETA(childBus?.id);
   const currentBusState = busStates[0];
   
-  const [notifications, setNotifications] = useState(() => notificationService.getAllNotifications());
+  const [notifications, setNotifications] = useState<ReturnType<typeof notificationService.getAllNotifications>>([]);
   const unreadCount = notifications.filter(n => !n.read).length;
-  const [studentStatus, setStudentStatus] = useState<'waiting' | 'picked_up' | 'on_bus' | 'dropped_off' | null>(() => 
-    notificationService.getStudentStatus(child.id)
-  );
+  const [studentStatus, setStudentStatus] = useState<'waiting' | 'picked_up' | 'on_bus' | 'dropped_off' | null>(null);
+
+  useEffect(() => {
+    setNotifications(notificationService.getAllNotifications());
+    setStudentStatus(notificationService.getStudentStatus(child.id));
+  }, [child.id]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -198,8 +201,8 @@ export default function ParentDashboard() {
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-[#00C853]/20 flex items-center justify-center text-lg">👨‍✈️</div>
                 <div>
-                  <div className="text-sm font-semibold text-white">{childBus?.driver || 'Rajesh Kumar'}</div>
-                  <div className="text-xs text-gray-400">{childBus?.driverPhone || '+91 98765 43210'}</div>
+                  <div className="text-sm font-semibold text-white">{childBus?.driver || 'Demo Driver 04'}</div>
+                  <div className="text-xs text-gray-400">{childBus?.driverPhone || 'Demo contact (no number)'}</div>
                   <div className="text-xs text-[#00C853] mt-0.5">Safety: {childBus?.safetyScore || 94}% ⭐</div>
                 </div>
               </div>

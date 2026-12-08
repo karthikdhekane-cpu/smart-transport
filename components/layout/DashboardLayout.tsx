@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import DashboardBg from '@/components/ui/DashboardBg';
 import { notificationService } from '@/features/notifications';
+import { useAuth } from '@/lib/auth-context';
+import { signOut } from 'firebase/auth';
+import { auth } from '@/lib/firebase';
 
 interface NavItem { href: string; icon: string; label: string }
 interface DashboardLayoutProps {
@@ -22,8 +25,19 @@ export default function DashboardLayout({ children, role, navItems, userName = '
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [clock, setClock] = useState<string>();
+  const [redirecting, setRedirecting] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
+  const signingOut = useRef(false);
   const color = roleColors[role];
+  const { role: userRole, roleLoaded, idToken } = useAuth();
+
+  useEffect(() => {
+    const updateClock = () => setClock(new Date().toLocaleTimeString());
+    updateClock();
+    const timer = window.setInterval(updateClock, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Load unread count from notification service
   useEffect(() => {
@@ -31,12 +45,12 @@ export default function DashboardLayout({ children, role, navItems, userName = '
       const unread = notificationService.getUnreadNotifications();
       setUnreadCount(unread.length);
     };
-    
+
     loadUnreadCount();
-    
+
     // Note: In a real implementation, we'd subscribe to notification changes
     // For now, we'll use polling or manual updates
-    
+
     return () => {
       // Cleanup
     };
@@ -49,11 +63,11 @@ export default function DashboardLayout({ children, role, navItems, userName = '
         setNotificationsOpen(false);
       }
     };
-    
+
     if (notificationsOpen) {
       document.addEventListener('mousedown', handleClickOutside);
     }
-    
+
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
@@ -69,6 +83,29 @@ export default function DashboardLayout({ children, role, navItems, userName = '
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
   }, []);
+
+  // Role verification - redirect if unauthorized
+  useEffect(() => {
+    if (redirecting || signingOut.current) return;
+
+    // If role is loaded and doesn't match current dashboard role, redirect
+    if (roleLoaded && userRole !== role) {
+      setRedirecting(true);
+      console.warn(`Role mismatch: user has ${userRole}, dashboard requires ${role}. Redirecting to /${userRole || 'login'}...`);
+      router.push(`/${userRole || 'login'}`);
+    }
+  }, [roleLoaded, userRole, role, router, redirecting]);
+
+  const handleLogout = async () => {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
+    }).catch(() => null);
+    await signOut(auth);
+    window.location.replace('/login');
+  };
 
   const handleMarkAllRead = () => {
     notificationService.markAllAsRead();
@@ -135,7 +172,7 @@ export default function DashboardLayout({ children, role, navItems, userName = '
               <div className="text-sm font-semibold text-[#0f172a] truncate">{userName}</div>
               <div className="text-xs text-[#94a3b8] capitalize">{role}</div>
             </div>
-            <Link href="/login" className="text-[#94a3b8] hover:text-red-500 transition-colors text-base">⏏</Link>
+            <button type="button" aria-label="Sign out" onClick={handleLogout} className="text-[#94a3b8] hover:text-red-500 transition-colors text-base">⏏</button>
           </div>
         </div>
       </aside>
@@ -157,7 +194,7 @@ export default function DashboardLayout({ children, role, navItems, userName = '
           </button>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#059669] animate-pulse"/>
-            <span className="text-xs text-[#64748b] font-medium">Live · {new Date().toLocaleTimeString()}</span>
+            <span className="text-xs text-[#64748b] font-medium">Live{clock ? ` · ${clock}` : ''}</span>
           </div>
           <div className="flex items-center gap-3 relative" ref={notificationsRef}>
             <div className="relative">
@@ -172,13 +209,13 @@ export default function DashboardLayout({ children, role, navItems, userName = '
                   </span>
                 )}
               </button>
-              
+
               {/* Notifications Dropdown */}
               {notificationsOpen && (
                 <div role="dialog" aria-label="Notifications" className="absolute right-0 top-full mt-2 w-[min(20rem,calc(100vw-2rem))] bg-white rounded-2xl shadow-xl border border-[#e2e8f0] overflow-hidden z-50">
                   <div className="px-4 py-3 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
                     <span className="font-semibold text-[#0f172a] text-sm">Notifications</span>
-                    <button 
+                    <button
                       onClick={handleMarkAllRead}
                       className="text-xs text-[#64748b] hover:text-[#0f172a] transition-colors font-medium"
                     >
@@ -193,7 +230,7 @@ export default function DashboardLayout({ children, role, navItems, userName = '
                       </div>
                     ) : (
                       notificationService.getAllNotifications().slice(0, 5).map((n) => (
-                        <div 
+                        <div
                           key={n.id}
                           onClick={() => {
                             notificationService.markAsRead(n.id);
@@ -223,7 +260,7 @@ export default function DashboardLayout({ children, role, navItems, userName = '
                     )}
                   </div>
                   <div className="p-3 border-t border-[#e2e8f0] bg-[#f8fafc]">
-                    <Link 
+                    <Link
                       href="/student/notifications"
                       onClick={() => setNotificationsOpen(false)}
                       className="block w-full text-center text-xs font-semibold text-[#0f172a] hover:text-[#00C853] transition-colors"
@@ -253,7 +290,7 @@ export default function DashboardLayout({ children, role, navItems, userName = '
 function formatTimeAgo(timestamp: number): string {
   const now = Date.now();
   const diff = now - timestamp;
-  
+
   if (diff < 60000) return 'Just now';
   if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
   if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;

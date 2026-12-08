@@ -79,12 +79,12 @@ export default function ParentTrackingPage() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-black">Live Bus Tracking 🗺️</h1>
-          <p className="text-gray-400 text-sm mt-1">Real-time location of {child.name}'s assigned bus</p>
+          <p className="text-gray-400 text-sm mt-1">Real-time location of {child.name}&apos;s assigned bus</p>
         </div>
 
         <div className="grid lg:grid-cols-4 gap-4">
           {[
-            { l:'Bus Number', v:childBus?.number || 'TN 38 AB 1234', icon:'🚌' },
+            { l:'Bus Number', v:childBus?.number || 'DEMO-PLATE-01', icon:'🚌' },
             { l:'Current Speed', v:`${speed} km/h`, icon:'🚀' },
             { l:'Next Stop', v:childBus?.nextStop || 'Main Gate', icon:'📍' },
             { l:'Status', v:childBus?.status.toUpperCase() || 'MOVING', icon:'🟢' },
@@ -123,7 +123,7 @@ export default function ParentTrackingPage() {
                       <span className="text-xs text-gray-500">{stop.time}</span>
                     </div>
                     {i === 2 && <span className="text-xs text-[#FFD700] font-bold">Bus is here now</span>}
-                    {stop.name === child.stop && <span className="text-xs text-[#00C853] font-bold">Your child's stop</span>}
+                    {stop.name === child.stop && <span className="text-xs text-[#00C853] font-bold">Your child&apos;s stop</span>}
                   </div>
                 </div>
               ))}

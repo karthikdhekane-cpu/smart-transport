@@ -1,181 +1,51 @@
-// Trip Detail API - Single trip operations
-
 import { NextRequest, NextResponse } from 'next/server';
-import { adminFirestore, adminAuth } from '@/lib/firebase-admin';
+import { ApiRequestError, apiFailure, assignedBusIds, authorizeRequest, readApiBody, requireId } from '@/lib/api-auth';
 import { TripRepository } from '@/features/backend/repositories/TripRepository';
+import { tripChanges } from '../validation';
 
 const repository = new TripRepository();
+type Params = { params: Promise<{ id: string }> };
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-): Promise<NextResponse> {
+export async function GET(request: NextRequest, { params }: Params) {
+  const authorization = await authorizeRequest(request, ['admin', 'driver']);
+  if (!authorization.ok) return authorization.response;
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.substring(7);
-    
-    try {
-      const decoded = await adminAuth?.verifyIdToken(idToken);
-      if (!decoded) {
-        return NextResponse.json(
-          { error: 'Invalid or expired token' },
-          { status: 401 }
-        );
+    const trip = await repository.getById(requireId((await params).id));
+    if (!trip) throw new ApiRequestError(404, 'Trip not found');
+    if (authorization.user.role === 'driver') {
+      const [assignedBus] = await assignedBusIds(authorization.user);
+      if (trip.driverId !== authorization.user.uid || !assignedBus || assignedBus !== trip.busId) {
+        throw new ApiRequestError(403, 'Trip access is not authorized');
       }
-    } catch (error: any) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
     }
-
-    const { id } = params;
-
-    const trip = await repository.getById(id);
-
-    if (!trip) {
-      return NextResponse.json(
-        { error: 'Trip not found' },
-        { status: 404 }
-      );
-    }
-
-    return NextResponse.json(
-      { trip },
-      { status: 200 }
-    );
-  } catch (error: any) {
-    console.error('Get trip error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to fetch trip' },
-      { status: 500 }
-    );
+    return NextResponse.json({ trip });
+  } catch (error) {
+    return apiFailure(error);
   }
 }
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-): Promise<NextResponse> {
+export async function PUT(request: NextRequest, { params }: Params) {
+  const authorization = await authorizeRequest(request, ['admin', 'driver']);
+  if (!authorization.ok) return authorization.response;
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.substring(7);
-    
-    try {
-      const decoded = await adminAuth?.verifyIdToken(idToken);
-      if (!decoded) {
-        return NextResponse.json(
-          { error: 'Invalid or expired token' },
-          { status: 401 }
-        );
-      }
-    } catch (error: any) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-
-    const { id } = params;
-    const body = await request.json();
-    const { status, endTime, studentCount } = body;
-
-    const updateData: any = {};
-    if (status) updateData.status = status;
-    if (endTime !== undefined) updateData.endTime = endTime;
-    if (studentCount !== undefined) updateData.studentCount = studentCount;
-
-    const trip = await repository.update(id, updateData);
-
-    if (!trip) {
-      return NextResponse.json(
-        { error: 'Trip not found' },
-        { status: 404 }
-      );
-    }
-
-    return NextResponse.json(
-      { trip },
-      { status: 200 }
-    );
-  } catch (error: any) {
-    console.error('Update trip error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to update trip' },
-      { status: 500 }
-    );
+    const body = await readApiBody(request, ['status', 'studentCount', 'endTime']);
+    const trip = await repository.changeTrip(requireId((await params).id), tripChanges(body),
+      authorization.user.role === 'driver' ? authorization.user.uid : undefined);
+    return NextResponse.json({ trip });
+  } catch (error) {
+    return apiFailure(error);
   }
 }
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-): Promise<NextResponse> {
+export async function DELETE(request: NextRequest, { params }: Params) {
+  const authorization = await authorizeRequest(request, ['admin']);
+  if (!authorization.ok) return authorization.response;
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.substring(7);
-    
-    try {
-      const decoded = await adminAuth?.verifyIdToken(idToken);
-      if (!decoded) {
-        return NextResponse.json(
-          { error: 'Invalid or expired token' },
-          { status: 401 }
-        );
-      }
-    } catch (error: any) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-
-    const { id } = params;
-    const success = await repository.delete(id);
-
-    if (!success) {
-      return NextResponse.json(
-        { error: 'Failed to delete trip' },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json(
-      { message: 'Trip deleted successfully' },
-      { status: 200 }
-    );
-  } catch (error: any) {
-    console.error('Delete trip error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to delete trip' },
-      { status: 500 }
-    );
+    const id = requireId((await params).id);
+    if (!await repository.getById(id)) throw new ApiRequestError(404, 'Trip not found');
+    if (!await repository.delete(id)) throw new ApiRequestError(503, 'Unable to delete trip');
+    return NextResponse.json({ message: 'Trip deleted successfully' });
+  } catch (error) {
+    return apiFailure(error);
   }
 }

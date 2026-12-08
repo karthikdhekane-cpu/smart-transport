@@ -1,37 +1,20 @@
+import { validateEntityFields, requireAssignmentEndpoint } from '../../entity-validation';
 // Driver API - Single driver operations
 
 import { NextRequest, NextResponse } from 'next/server';
-import { adminFirestore, adminAuth } from '@/lib/firebase-admin';
+import { apiFailure, authorizeRequest, readApiBody, requireId } from '@/lib/api-auth';
 import { DriverRepository } from '@/features/backend/repositories/DriverRepository';
 
 const repository = new DriverRepository();
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ): Promise<NextResponse> {
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.substring(7);
-    
-    try {
-      await adminAuth?.verifyIdToken(idToken);
-    } catch (error) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-
-    const driverId = params.id;
+    const authorization = await authorizeRequest(request, ['admin']);
+    if (!authorization.ok) return authorization.response;
+    const driverId = requireId((await params).id);
     const driver = await repository.getById(driverId);
     
     if (!driver) {
@@ -46,42 +29,20 @@ export async function GET(
       { status: 200 }
     );
   } catch (error: any) {
-    console.error('Get driver error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to get driver' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ): Promise<NextResponse> {
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.substring(7);
-    
-    try {
-      await adminAuth?.verifyIdToken(idToken);
-    } catch (error) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-
-    const driverId = params.id;
-    const body = await request.json();
+    const authorization = await authorizeRequest(request, ['admin']);
+    if (!authorization.ok) return authorization.response;
+    const driverId = requireId((await params).id);
+    const body = await readApiBody(request, ['licenseNumber', 'safetyScore', 'busId']);
+    validateEntityFields(body);
     const { licenseNumber, safetyScore, busId } = body;
 
     const existingDriver = await repository.getById(driverId);
@@ -93,16 +54,16 @@ export async function PUT(
       );
     }
 
+    requireAssignmentEndpoint(busId, existingDriver.busId);
     const driver = await repository.update(driverId, {
       licenseNumber: licenseNumber || existingDriver.licenseNumber,
       safetyScore: safetyScore !== undefined ? safetyScore : existingDriver.safetyScore,
-      busId: busId !== undefined ? busId : existingDriver.busId,
     });
 
     if (!driver) {
       return NextResponse.json(
         { error: 'Failed to update driver' },
-        { status: 500 }
+        { status: 404 }
       );
     }
 
@@ -111,47 +72,24 @@ export async function PUT(
       { status: 200 }
     );
   } catch (error: any) {
-    console.error('Update driver error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to update driver' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ): Promise<NextResponse> {
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.substring(7);
-    
-    try {
-      await adminAuth?.verifyIdToken(idToken);
-    } catch (error) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-
-    const driverId = params.id;
-    const success = await repository.delete(driverId);
+    const authorization = await authorizeRequest(request, ['admin']);
+    if (!authorization.ok) return authorization.response;
+    const driverId = requireId((await params).id);
+    const success = await repository.delete(requireId(driverId));
     
     if (!success) {
       return NextResponse.json(
         { error: 'Failed to delete driver' },
-        { status: 500 }
+        { status: 404 }
       );
     }
 
@@ -160,11 +98,6 @@ export async function DELETE(
       { status: 200 }
     );
   } catch (error: any) {
-    console.error('Delete driver error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to delete driver' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }

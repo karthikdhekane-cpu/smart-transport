@@ -1,33 +1,16 @@
+import { validateEntityFields, requireAssignmentEndpoint } from '../entity-validation';
 // Route API - CRUD operations
 
 import { NextRequest, NextResponse } from 'next/server';
-import { adminFirestore, adminAuth } from '@/lib/firebase-admin';
+import { apiFailure, authorizeRequest, readApiBody, requireId } from '@/lib/api-auth';
 import { RouteRepository } from '@/features/backend/repositories/RouteRepository';
 
 const repository = new RouteRepository();
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.substring(7);
-    
-    try {
-      await adminAuth?.verifyIdToken(idToken);
-    } catch (error) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-
+    const authorization = await authorizeRequest(request, ['admin']);
+    if (!authorization.ok) return authorization.response;
     const routes = await repository.getAll();
     
     return NextResponse.json(
@@ -35,18 +18,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       { status: 200 }
     );
   } catch (error: any) {
-    console.error('Get routes error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to get routes' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const body = await request.json();
+    const authorization = await authorizeRequest(request, ['admin']);
+    if (!authorization.ok) return authorization.response;
+    const body = await readApiBody(request, ['name', 'color', 'busId']);
+    validateEntityFields(body);
     const { name, color, busId } = body;
 
     if (!name || !color) {
@@ -57,6 +38,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     // Default empty stops array - UI will populate
+    requireAssignmentEndpoint(busId);
     const route = await repository.create({
       name,
       color,
@@ -69,38 +51,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       { status: 201 }
     );
   } catch (error: any) {
-    console.error('Create route error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to create route' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.substring(7);
-    
-    try {
-      await adminAuth?.verifyIdToken(idToken);
-    } catch (error) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-
-    const body = await request.json();
+    const authorization = await authorizeRequest(request, ['admin']);
+    if (!authorization.ok) return authorization.response;
+    const body = await readApiBody(request, ['routeId']);
     const { routeId } = body;
 
     if (!routeId) {
@@ -110,12 +69,12 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const success = await repository.delete(routeId);
+    const success = await repository.delete(requireId(routeId));
     
     if (!success) {
       return NextResponse.json(
         { error: 'Failed to delete route' },
-        { status: 500 }
+        { status: 404 }
       );
     }
 
@@ -124,11 +83,6 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
       { status: 200 }
     );
   } catch (error: any) {
-    console.error('Delete route error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to delete route' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }

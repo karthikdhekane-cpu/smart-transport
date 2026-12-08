@@ -33,6 +33,8 @@ export default function TripPage() {
   // Load driver profile, bus, route, and active trip on mount
   useEffect(() => {
     const loadData = async () => {
+      let busResData: any = null;
+
       try {
         // Get driver profile by UID
         const driverRes = await driverApi.getMe();
@@ -40,10 +42,10 @@ export default function TripPage() {
         
         // Get bus by driver's busId
         if (driverRes.driver?.busId) {
-          const busRes = await busApi.getById(driverRes.driver.busId);
-          if (busRes.bus) {
-            setMyBus(busRes.bus);
-            setBusPos({ lat: 0, lng: 0 }); // GPS not implemented yet
+          busResData = await busApi.getById(driverRes.driver.busId);
+          if (busResData.bus) {
+            setMyBus(busResData.bus);
+            setBusPos({ lat: busResData.bus.lat || 0, lng: busResData.bus.lng || 0 });
           }
         }
         
@@ -63,9 +65,9 @@ export default function TripPage() {
                 setMyRoute(routeRes.route);
               }
             }
-          } else if (myBus?.routeId) {
+          } else if (busResData?.bus?.routeId) {
             // If no active trip, try to get route from bus
-            const routeRes = await routeApi.getById(myBus.routeId);
+            const routeRes = await routeApi.getById(busResData.bus.routeId);
             if (routeRes.route) {
               setMyRoute(routeRes.route);
             }
@@ -80,6 +82,14 @@ export default function TripPage() {
     };
     loadData();
   }, [currentUser?.uid]);
+
+  useEffect(() => {
+    if (!tripActive || !currentTrip?.startTime) return;
+    const updateElapsed = () => setElapsed(Math.max(0, Math.floor((Date.now() - currentTrip.startTime) / 1000)));
+    updateElapsed();
+    const timer = setInterval(updateElapsed, 1000);
+    return () => clearInterval(timer);
+  }, [tripActive, currentTrip?.startTime]);
 
   const handleStartTrip = async () => {
     if (!myBus?.id || !currentUser?.uid) {

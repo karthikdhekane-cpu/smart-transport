@@ -7,6 +7,11 @@ import { Driver } from '../types';
 export class DriverRepository extends BaseRepository<Driver> {
   constructor() { super('drivers'); }
 
+  async getByUserId(userId: string): Promise<Driver | null> {
+    const drivers = await this.findByField('userId', userId);
+    return drivers.length === 1 ? drivers[0] : null;
+  }
+
   async getByBus(busId: string): Promise<Driver | null> {
     const drivers = await this.getAll();
     return drivers.find(d => d.busId === busId) || null;

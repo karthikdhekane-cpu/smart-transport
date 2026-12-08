@@ -17,7 +17,7 @@ interface EmergencyEvent {
 const MOCK_EVENTS: EmergencyEvent[] = [
   {
     id: 'SOS-001',
-    student: 'Priya Sharma',
+    student: 'Demo Student 09',
     busId: 'BUS-01',
     location: 'Town Hall Stop, Coimbatore',
     time: new Date().toLocaleTimeString(),
@@ -105,7 +105,7 @@ export default function AdminSOSAlert() {
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-white text-sm font-bold">
-                {ev.status === 'resolved' ? 'Emergency Resolved' : 'Emergency Alert'}
+                {ev.status === 'resolved' ? 'Simulated Alert Resolved' : 'Simulated Emergency Alert'}
               </div>
               <div className="flex items-center gap-2 text-[10px]" style={{color: ev.status === 'resolved' ? 'rgba(134,239,172,0.6)' : 'rgba(252,165,165,0.6)'}}>
                 {ev.id} · {ev.time}
@@ -166,9 +166,9 @@ export default function AdminSOSAlert() {
                 : 'bg-red-500/15 text-red-300 border border-red-500/25'
             }`}>
               {ev.status === 'resolved'
-                ? '✅ Emergency resolved — All contacts notified'
+                ? '✅ Simulated alert resolved'
                 : ev.status === 'responding'
-                ? '🚑 Response team dispatched'
+                ? 'Simulated response in progress'
                 : '🚨 Awaiting response…'}
             </div>
           </div>
@@ -180,7 +180,7 @@ export default function AdminSOSAlert() {
                 onClick={() => setEvents(prev => prev.map(e => e.id === ev.id ? {...e, status:'responding'} : e))}
                 className="flex-1 py-2 rounded-xl text-xs font-semibold bg-red-600 hover:bg-red-700 text-white transition-all"
               >
-                Respond
+                Simulate Response
               </button>
               <button
                 onClick={() => handleResolve(ev.id)}

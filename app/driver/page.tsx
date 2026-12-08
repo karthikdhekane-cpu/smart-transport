@@ -7,6 +7,9 @@ import { DriverStatusCard } from '@/components/driver-status/DriverStatusCard';
 import { DriverAvailabilityToggle } from '@/components/driver-availability/DriverAvailabilityToggle';
 import { busApi, routeApi } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useDriverState } from '@/features/driver-state/hooks/useDriverState';
+import PageHeader from '@/components/ui/PageHeader';
+import MetricCard from '@/components/ui/MetricCard';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,18 +34,20 @@ export default function DriverDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { currentUser } = useAuth();
+  const router = useRouter();
+  const { status, setStatus, availability, setAvailability } = useDriverState(myDriver?.id || currentUser?.uid || '');
   
-  // Derived state from tripActive
-  const driverStatus: 'driving' | 'idle' = tripActive ? 'driving' : 'idle';
-  const driverAvailability = tripActive ? 'unavailable' : 'available';
+  const driverStatus = tripActive ? 'driving' : status;
+  const driverAvailability = tripActive ? 'unavailable' : availability;
 
   // Load driver, bus, and route data
   useEffect(() => {
+    if (!currentUser) return;
     const loadData = async () => {
       try {
         // Get driver profile
         const driverRes = await fetch('/api/drivers/me', {
-          headers: { 'Authorization': `Bearer ${currentUser ? await currentUser.getIdToken() : ''}` },
+          headers: { 'Authorization': `Bearer ${await currentUser.getIdToken()}` },
         });
         if (driverRes.ok) {
           const data = await driverRes.json();
@@ -87,16 +92,7 @@ export default function DriverDashboard() {
     return () => clearInterval(t);
   }, [tripActive, myBus]);
 
-  const startTrip = () => {
-    setTripActive(true);
-    setEvents(prev => [{time:new Date().toLocaleTimeString(), msg:'Trip started on ' + (myRoute?.name || 'Unknown'), type:'ok'}, ...prev]);
-  };
-
-  const stopTrip = () => {
-    setTripActive(false);
-    setSpeed(0);
-    setEvents(prev => [{time:new Date().toLocaleTimeString(), msg:'Trip completed successfully', type:'ok'}, ...prev]);
-  };
+  const openTripControl = () => router.push('/driver/trip');
 
   const triggerSOS = () => {
     setSosActive(true);
@@ -122,18 +118,12 @@ export default function DriverDashboard() {
           </div>
         )}
 
-        <div className="flex items-center justify-between flex-wrap gap-4">
-          <div>
-            <h1 className="text-2xl font-black text-white">Driver Dashboard 🚌</h1>
-            <p className="text-gray-400 text-sm mt-1">{driverName} · {myBus?.number || 'Loading...'} · {myRoute?.name || 'Loading...'}</p>
-          </div>
-          <div className="flex items-center gap-3">
+        <PageHeader eyebrow="Driver operations" title="Today's trip" description={`${driverName} · ${myBus?.number || 'Loading...'} · ${myRoute?.name || 'Loading...'}`} action={<div className="flex items-center gap-3">
             <div className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ${tripActive ? 'glass-green text-[#00C853]' : 'glass text-gray-400'}`}>
               <span className={`w-2 h-2 rounded-full ${tripActive ? 'bg-[#00C853] animate-pulse' : 'bg-gray-600'}`}/>
               {tripActive ? 'On Trip' : 'Off Duty'}
             </div>
-          </div>
-        </div>
+          </div>} />
 
         {sosActive && (
           <div className="glass-red rounded-2xl p-4 flex items-center gap-4 animate-pulse">
@@ -147,8 +137,8 @@ export default function DriverDashboard() {
 
         {/* Driver Status and Availability */}
         <div className="grid md:grid-cols-2 gap-6">
-          <DriverStatusCard currentStatus={driverStatus} onSelectStatus={() => {}} />
-          <DriverAvailabilityToggle availability={driverAvailability} onToggle={() => {}} />
+          <DriverStatusCard currentStatus={driverStatus} onSelectStatus={setStatus} />
+          <DriverAvailabilityToggle availability={driverAvailability} onToggle={setAvailability} />
         </div>
 
         {/* Stats */}
@@ -159,11 +149,7 @@ export default function DriverDashboard() {
             { l:'Today\'s Trips', v:'2', icon:'🗺️', c:'gold', active:true },
             { l:'Students', v:`${myBus?.occupancy || 0}`, icon:'👥', c:'green', active:true },
           ].map(s => (
-            <div key={s.l} className={`${s.c==='gold'?'glass-gold':'glass-green'} rounded-2xl p-4 hover-card`}>
-              <div className="text-2xl mb-2">{s.icon}</div>
-              <div className={`text-xl font-black ${s.c==='gold'?'gold-text':'neon-text'}`}>{s.v}</div>
-              <div className="text-xs text-gray-400">{s.l}</div>
-            </div>
+            <MetricCard key={s.l} label={s.l} value={s.v} detail={s.active ? 'Available now' : 'Waiting to start'} icon={s.icon} tone={s.c === 'gold' ? 'amber' : 'green'} />
           ))}
         </div>
 
@@ -175,14 +161,14 @@ export default function DriverDashboard() {
               <h3 className="font-bold text-white mb-4">Trip Control</h3>
               {!tripActive ? (
                 <button
-                  onClick={startTrip}
+                  onClick={openTripControl}
                   className="w-full bg-[#00C853] hover:bg-[#009624] text-black font-black py-4 rounded-xl text-lg transition-all hover:shadow-neon"
                 >
                   ▶ Start Trip
                 </button>
               ) : (
                 <button
-                  onClick={stopTrip}
+                  onClick={openTripControl}
                   className="w-full bg-red-500 hover:bg-red-600 text-white font-black py-4 rounded-xl text-lg transition-all"
                 >
                   ⏹ End Trip

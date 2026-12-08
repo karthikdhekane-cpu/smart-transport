@@ -1,9 +1,7 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { signInWithEmailAndPassword, getIdTokenResult } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
 import type { User } from 'firebase/auth';
 
@@ -19,7 +17,7 @@ const roleConfig = {
     glow: 'rgba(0,200,83,0.2)',
     border: 'rgba(0,200,83,0.25)',
     bg: 'rgba(0,200,83,0.06)',
-    placeholder: '21CS001 or email',
+    placeholder: 'DEMO-ROLL-01 or email',
     fieldLabel: 'Roll Number / Email',
     preview: [
       { label: 'BUS-01', value: '8 min', sub: 'ETA to your stop' },
@@ -55,7 +53,7 @@ const roleConfig = {
     glow: 'rgba(33,150,243,0.15)',
     border: 'rgba(33,150,243,0.25)',
     bg: 'rgba(33,150,243,0.05)',
-    placeholder: 'admin@college.edu',
+    placeholder: 'name@example.test',
     fieldLabel: 'Admin Email',
     preview: [
       { label: 'Active Buses', value: '9/12', sub: 'Live now' },
@@ -73,7 +71,7 @@ const roleConfig = {
     glow: 'rgba(156,39,176,0.15)',
     border: 'rgba(156,39,176,0.25)',
     bg: 'rgba(156,39,176,0.05)',
-    placeholder: 'parent@email.com',
+    placeholder: 'name@example.test',
     fieldLabel: 'Parent Email',
     preview: [
       { label: 'Child Status', value: 'On Bus', sub: 'Live tracking' },
@@ -86,7 +84,6 @@ const roleConfig = {
 };
 
 export default function LoginPage() {
-  const router = useRouter();
   const [stage, setStage] = useState<Stage>('select');
   const [role, setRole] = useState<Role>('student');
   const [email, setEmail] = useState('');
@@ -109,20 +106,21 @@ export default function LoginPage() {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
       
-      // Get custom claims to determine role
-      const idTokenResult = await getIdTokenResult(user);
-      const role = idTokenResult.claims?.role as Role;
-      
-      if (!role || !['admin', 'driver', 'student', 'parent'].includes(role)) {
-        alert('Access denied: No role assigned. Please contact admin.');
-        await user.delete(); // Clean up the user
-        setLoading(false);
-        return;
+      const token = await user.getIdToken(true);
+      const response = await fetch('/api/auth/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      if (!response.ok) {
+        await signOut(auth);
+        throw new Error('Your account is not authorized for a CampBus portal.');
       }
-      
+      const { role } = await response.json() as { role: Role };
+
       setSuccess(true);
-      await new Promise(r => setTimeout(r, 600));
-      router.push(`/${role}`);
+      await new Promise((r) => setTimeout(r, 600));
+      window.location.assign(`/${role}`);
     } catch (error: any) {
       console.error('Login error:', error);
       let message = 'Login failed';
@@ -134,6 +132,8 @@ export default function LoginPage() {
         message = 'Invalid email address.';
       } else if (error.code === 'auth/invalid-credential') {
         message = 'Invalid email or password.';
+      } else if (error.code === 'auth/too-many-requests') {
+        message = 'Too many failed login attempts. Please try again later.';
       } else {
         message = error.message || 'Login failed';
       }
@@ -211,7 +211,7 @@ export default function LoginPage() {
           </div>
 
           <p className="text-gray-700 text-xs mt-10">
-            Demo: use any credentials to sign in
+            Sign in with your CampBus account
           </p>
         </div>
       )}
@@ -346,22 +346,6 @@ export default function LoginPage() {
                 </form>
               )}
 
-              {/* Demo hint */}
-              <div className="mt-8 pt-6 border-t border-white/5">
-                <p className="text-xs text-gray-600 text-center mb-3 tracking-wide">Demo — use any password</p>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                  {(Object.entries(roleConfig) as [Role, typeof roleConfig.student][]).map(([key, c]) => (
-                    <button
-                      key={key}
-                      onClick={() => { setRole(key); setEmail(key === 'student' ? '21CS001' : key === 'driver' ? 'D001' : key === 'admin' ? 'admin' : 'parent'); }}
-                      className="glass rounded-xl p-2.5 text-center text-xs transition-all hover:scale-105"
-                      style={{borderColor: key === role ? c.border : 'transparent'}}>
-                      <div className="font-semibold" style={{color: c.color}}>{c.label}</div>
-                      <div className="text-gray-600 mt-0.5">{key === 'student' ? '21CS001' : key === 'driver' ? 'D001' : key === 'admin' ? 'admin' : 'parent'}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
           </div>
         </div>

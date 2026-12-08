@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.describe('Parent Bus Tracking', () => {
   test.beforeEach(async ({ page }) => {
@@ -13,7 +13,7 @@ test.describe('Parent Bus Tracking', () => {
 
   test('should display assigned bus information', async ({ page }) => {
     await expect(page.locator('text=/Bus Number/i')).toBeVisible();
-    await expect(page.locator('text=/TN 38 AB 1234/i')).toBeVisible();
+    await expect(page.locator('text=/DEMO-PLATE-01/i')).toBeVisible();
   });
 
   test('should display current speed', async ({ page }) => {

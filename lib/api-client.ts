@@ -1,9 +1,6 @@
 // API Client with Firebase ID token authentication
 
 import { auth } from './firebase';
-import { getAuth, getIdToken } from 'firebase/auth';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
 export interface ApiOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -11,30 +8,14 @@ export interface ApiOptions {
 }
 
 export async function apiRequest<T>(endpoint: string, options: ApiOptions = {}): Promise<T> {
-  const authInstance = getAuth();
-  let token: string | null = null;
-
-  try {
-    const user = authInstance.currentUser;
-    if (user) {
-      token = await getIdToken(user);
-    }
-  } catch (error) {
-    console.error('Failed to get ID token:', error);
-  }
-
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-  };
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  if (!endpoint.startsWith('/api/')) throw new Error('Invalid API endpoint');
+  const user = auth.currentUser;
+  if (!user) throw new Error('Authentication required');
+  const token = await user.getIdToken();
+  const response = await fetch(endpoint, {
     method: options.method || 'GET',
-    headers,
-    body: options.body ? JSON.stringify(options.body) : undefined,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
 
   const data = await response.json();
@@ -95,8 +76,13 @@ export const assignmentApi = {
 
 // Trip APIs
 export const tripApi = {
-  getAll: (busId?: string, driverId?: string) => 
-    apiRequest<{ trips: any[] }>(busId || driverId ? `/api/trips?busId=${busId || ''}&driverId=${driverId || ''}` : '/api/trips', { method: 'GET' }),
+  getAll: (busId?: string, driverId?: string) => {
+    const filters = new URLSearchParams();
+    if (busId) filters.set('busId', busId);
+    if (driverId) filters.set('driverId', driverId);
+    const query = filters.toString();
+    return apiRequest<{ trips: any[] }>('/api/trips' + (query ? '?' + query : ''));
+  },
   getById: (tripId: string) => apiRequest<{ trip: any }>(`/api/trips/${tripId}`, { method: 'GET' }),
   create: (data: any) => apiRequest<{ trip: any }>('/api/trips', { method: 'POST', body: data }),
   update: (tripId: string, data: any) => apiRequest<{ trip: any }>(`/api/trips/${tripId}`, { method: 'PUT', body: data }),

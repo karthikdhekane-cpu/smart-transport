@@ -1,3 +1,5 @@
+import { adminFirestore } from '@/lib/firebase-admin';
+import { ApiRequestError, validId } from '@/lib/api-auth';
 // Assignment Service - Business logic for atomic assignment operations
 
 import { BusRepository } from '../repositories/BusRepository';
@@ -9,6 +11,41 @@ export class AssignmentService {
   private busRepository = new BusRepository();
   private driverRepository = new DriverRepository();
   private routeRepository = new RouteRepository();
+
+  async updateBusLinks(busId: string, links: { driverId?: string; routeId?: string }, clearing: boolean, inferDriver = false) {
+    const ref = adminFirestore.collection('buses').doc(busId);
+    await adminFirestore.runTransaction(async (transaction) => {
+      const bus = await transaction.get(ref);
+      if (!bus.exists) throw new ApiRequestError(404, 'Bus not found');
+      const driverId = inferDriver ? bus.get('driverId') : links.driverId;
+      if (inferDriver && !validId(driverId)) throw new ApiRequestError(409, 'Bus has no driver assignment');
+      const requested = [
+        { field: 'driverId', collection: 'drivers', id: driverId },
+        { field: 'routeId', collection: 'routes', id: links.routeId },
+      ].filter((link) => link.id !== undefined);
+      const records = await Promise.all(requested.map(async (link) => ({
+        ...link, record: await transaction.get(adminFirestore.collection(link.collection).doc(link.id!)),
+      })));
+      const active = await transaction.get(adminFirestore.collection('trips')
+        .where('busId', '==', busId).where('status', '==', 'active').limit(1));
+      const patch: Record<string, string | number | null> = { updatedAt: Date.now() };
+      for (const link of records) {
+        if (!link.record.exists) throw new ApiRequestError(404, 'Assignment resource not found');
+        const busLink = bus.get(link.field) || null;
+        const reverse = link.record.get('busId') || null;
+        if (clearing ? busLink !== link.id || reverse !== busId :
+          (busLink !== null && busLink !== link.id) || (reverse !== null && reverse !== busId)) {
+          throw new ApiRequestError(409, 'Conflicting assignment');
+        }
+        if (!active.empty && (clearing || busLink !== link.id || reverse !== busId)) {
+          throw new ApiRequestError(409, 'Complete the active trip before changing assignments');
+        }
+        patch[link.field] = clearing ? null : link.id!;
+        transaction.update(link.record.ref, { busId: clearing ? null : busId, updatedAt: patch.updatedAt });
+      }
+      transaction.update(ref, patch);
+    });
+  }
 
   // Assign driver to bus atomically
   async assignDriverToBus(driverId: string, busId: string): Promise<boolean> {

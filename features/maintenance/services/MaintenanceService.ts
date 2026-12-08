@@ -15,7 +15,7 @@ const INITIAL_DATA: MaintenanceRecord[] = [
   {
     id: 'm1',
     busId: 'BUS-01',
-    busNumber: 'TN 38 AB 1234',
+    busNumber: 'DEMO-PLATE-01',
     maintenanceType: 'routine',
     priority: 'medium',
     scheduledDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
@@ -30,7 +30,7 @@ const INITIAL_DATA: MaintenanceRecord[] = [
   {
     id: 'm2',
     busId: 'BUS-02',
-    busNumber: 'TN 38 CD 5678',
+    busNumber: 'DEMO-PLATE-02',
     maintenanceType: 'repair',
     priority: 'high',
     scheduledDate: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
@@ -44,7 +44,7 @@ const INITIAL_DATA: MaintenanceRecord[] = [
   {
     id: 'm3',
     busId: 'BUS-03',
-    busNumber: 'TN 38 EF 9012',
+    busNumber: 'DEMO-PLATE-03',
     maintenanceType: 'routine',
     priority: 'low',
     scheduledDate: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],

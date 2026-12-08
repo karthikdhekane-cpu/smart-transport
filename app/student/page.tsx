@@ -44,7 +44,7 @@ export default function StudentDashboard() {
   const occupancyPct = Math.round((myBus.occupancy / myBus.capacity) * 100);
 
   return (
-    <DashboardLayout role="student" navItems={navItems} userName="Priya Sharma">
+    <DashboardLayout role="student" navItems={navItems} userName="Demo Student 09">
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
@@ -149,7 +149,7 @@ export default function StudentDashboard() {
                 </button>
               ))}
             </div>
-            {alarmSet && <p className="text-[#00C853] text-xs mt-3 text-center">Alarm set! You'll be notified.</p>}
+            {alarmSet && <p className="text-[#00C853] text-xs mt-3 text-center">Alarm set! You&apos;ll be notified.</p>}
           </div>
 
           {/* Notifications */}
@@ -173,7 +173,7 @@ export default function StudentDashboard() {
             <h3 className="font-bold text-[#0f172a] mb-2">🚨 Emergency SOS</h3>
             <p className="text-[#64748b] text-xs mb-5">Hold for 3 seconds to trigger emergency alert</p>
             <SOSButton
-              userName="Priya Sharma"
+              userName="Demo Student 09"
               busId="BUS-01"
               location="Town Hall Stop, Coimbatore"
               size="md"

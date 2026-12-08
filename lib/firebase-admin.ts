@@ -1,127 +1,53 @@
-// Firebase Admin SDK - Server-side only
-// NEVER expose this to the browser
+// Firebase Admin SDK. Import only in the Node.js server runtime.
+import { applicationDefault, cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
+import { firebaseEnvironment } from './firebase-environment';
 
-import * as admin from 'firebase-admin';
+const { emulator, projectId } = firebaseEnvironment(process.env);
+const appName = emulator ? 'campbus-emulator' : 'campbus-production';
 
-// Get Firebase Admin SDK service account from environment variable
-const serviceAccountString = process.env.FIREBASE_ADMIN_SDK_JSON;
+const existing = getApps().find((candidate) => candidate.name === appName);
+const adminState = globalThis as typeof globalThis & {
+  campbusAdminApp?: ReturnType<typeof initializeApp>;
+};
 
-// Initialize Firebase Admin SDK (singleton pattern)
-let appInitialized = false;
+if (existing && (existing !== adminState.campbusAdminApp || existing.options.projectId !== projectId)) {
+  throw new Error('Incompatible existing CampBus Firebase Admin app');
+}
 
-if (!admin.apps.length) {
-  if (!serviceAccountString) {
-    console.warn('FIREBASE_ADMIN_SDK_JSON not set. Firebase Admin SDK will not be initialized.');
-  } else {
+function initializeCampBusAdmin() {
+  if (emulator) return initializeApp({ projectId }, appName);
+
+  const json = process.env.FIREBASE_ADMIN_SDK_JSON;
+  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+  const privateKey = process.env.FIREBASE_PRIVATE_KEY;
+  if ((clientEmail !== undefined || privateKey !== undefined) && (!clientEmail || !privateKey)) {
+    throw new Error('Incomplete Firebase Admin credential configuration');
+  }
+  if (json !== undefined) {
+    if (clientEmail || privateKey) throw new Error('Multiple Firebase Admin credential configurations');
+    let account;
     try {
-      const serviceAccount = JSON.parse(serviceAccountString);
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
-      });
-      appInitialized = true;
-    } catch (error) {
-      console.error('Failed to initialize Firebase Admin SDK:', error);
+      account = JSON.parse(json);
+      if (account.project_id !== projectId) throw new Error();
+      return initializeApp({ projectId, credential: cert(account) }, appName);
+    } catch {
+      throw new Error('Invalid or mismatched Firebase Admin service account configuration');
     }
   }
-} else {
-  appInitialized = true;
+  const credential = clientEmail && privateKey
+    ? cert({ projectId, clientEmail, privateKey: privateKey.replace(/\\n/g, '\n') })
+    : applicationDefault();
+  return initializeApp({ projectId, credential }, appName);
 }
 
-// Helper to get Firestore instance
-function getAdminFirestore() {
-  if (!appInitialized) {
-    console.warn('Firebase Admin SDK not initialized');
-    return null;
-  }
-  return admin.firestore();
-}
+const app = existing ?? initializeCampBusAdmin();
+adminState.campbusAdminApp = app;
 
-// Helper to get Auth instance
-function getAdminAuth() {
-  if (!appInitialized) {
-    console.warn('Firebase Admin SDK not initialized');
-    return null;
-  }
-  return admin.auth();
-}
+export const adminFirestore = getFirestore(app);
+export const adminAuth = getAuth(app);
 
-// Export Firestore instance
-export const adminFirestore = getAdminFirestore();
-
-// Export auth instance for user management
-export const adminAuth = getAdminAuth();
-
-// Helper function to verify Firebase ID token
-export async function verifyIdToken(idToken: string): Promise<any> {
-  try {
-    const auth = getAdminAuth();
-    if (!auth) {
-      throw new Error('Firebase Admin SDK not initialized');
-    }
-    return await auth.verifyIdToken(idToken);
-  } catch (error) {
-    throw new Error('Invalid Firebase ID token');
-  }
-}
-
-// Helper function to get user by UID
-export async function getUserByUid(uid: string): Promise<any | null> {
-  try {
-    const auth = getAdminAuth();
-    if (!auth) {
-      return null;
-    }
-    return await auth.getUser(uid);
-  } catch (error) {
-    return null;
-  }
-}
-
-// Helper function to get user by email
-export async function getUserByEmail(email: string): Promise<any | null> {
-  try {
-    const auth = getAdminAuth();
-    if (!auth) {
-      return null;
-    }
-    return await auth.getUserByEmail(email);
-  } catch (error) {
-    return null;
-  }
-}
-
-// Helper function to create user with email and password
-export async function createUser(email: string, password: string, customClaims?: Record<string, unknown>): Promise<any> {
-  try {
-    const auth = getAdminAuth();
-    if (!auth) {
-      throw new Error('Firebase Admin SDK not initialized');
-    }
-    
-    const userRecord = await auth.createUser({
-      email,
-      password,
-    });
-    
-    if (customClaims) {
-      await auth.setCustomUserClaims(userRecord.uid, customClaims);
-    }
-    
-    return userRecord;
-  } catch (error) {
-    throw new Error('Failed to create user');
-  }
-}
-
-// Helper function to set custom claims for role-based access
-export async function setUserRole(uid: string, role: 'admin' | 'driver' | 'student' | 'parent'): Promise<void> {
-  try {
-    const auth = getAdminAuth();
-    if (!auth) {
-      throw new Error('Firebase Admin SDK not initialized');
-    }
-    await auth.setCustomUserClaims(uid, { role });
-  } catch (error) {
-    throw new Error('Failed to set user role');
-  }
+export function verifyIdToken(token: string, checkRevoked = false): Promise<DecodedIdToken> {
+  return adminAuth.verifyIdToken(token, checkRevoked);
 }

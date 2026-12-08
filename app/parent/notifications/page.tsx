@@ -10,7 +10,7 @@ const navItems = [
 ];
 
 export default function ParentNotificationsPage() {
-  const [notifications, setNotifications] = useState<import('@/features/notifications/types').NotificationItem[]>(() => notificationService.getAllNotifications());
+  const [notifications, setNotifications] = useState<import('@/features/notifications/types').NotificationItem[]>([]);
   const [filter, setFilter] = useState('all');
   const mountedRef = useRef(true);
 

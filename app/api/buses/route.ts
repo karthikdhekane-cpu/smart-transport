@@ -1,33 +1,16 @@
+import { validateEntityFields, requireAssignmentEndpoint } from '../entity-validation';
 // Bus API - CRUD operations
 
 import { NextRequest, NextResponse } from 'next/server';
-import { adminFirestore, adminAuth } from '@/lib/firebase-admin';
+import { apiFailure, authorizeRequest, readApiBody, requireId } from '@/lib/api-auth';
 import { BusRepository } from '@/features/backend/repositories/BusRepository';
 
 const repository = new BusRepository();
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.substring(7);
-    
-    try {
-      await adminAuth?.verifyIdToken(idToken);
-    } catch (error) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-
+    const authorization = await authorizeRequest(request, ['admin']);
+    if (!authorization.ok) return authorization.response;
     const buses = await repository.getAll();
     
     return NextResponse.json(
@@ -35,18 +18,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       { status: 200 }
     );
   } catch (error: any) {
-    console.error('Get buses error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to get buses' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const body = await request.json();
+    const authorization = await authorizeRequest(request, ['admin']);
+    if (!authorization.ok) return authorization.response;
+    const body = await readApiBody(request, ['number', 'capacity', 'status', 'occupancy', 'routeId']);
+    validateEntityFields(body);
     const { number, capacity, status, occupancy, routeId } = body;
 
     if (!number || !capacity) {
@@ -56,6 +37,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    requireAssignmentEndpoint(routeId);
     const bus = await repository.create({
       number,
       capacity,
@@ -69,38 +51,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       { status: 201 }
     );
   } catch (error: any) {
-    console.error('Create bus error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to create bus' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
   try {
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'No authorization token provided' },
-        { status: 401 }
-      );
-    }
-
-    const idToken = authHeader.substring(7);
-    
-    try {
-      await adminAuth?.verifyIdToken(idToken);
-    } catch (error) {
-      return NextResponse.json(
-        { error: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-
-    const body = await request.json();
+    const authorization = await authorizeRequest(request, ['admin']);
+    if (!authorization.ok) return authorization.response;
+    const body = await readApiBody(request, ['busId']);
     const { busId } = body;
 
     if (!busId) {
@@ -110,12 +69,12 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const success = await repository.delete(busId);
+    const success = await repository.delete(requireId(busId));
     
     if (!success) {
       return NextResponse.json(
         { error: 'Failed to delete bus' },
-        { status: 500 }
+        { status: 404 }
       );
     }
 
@@ -124,11 +83,6 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
       { status: 200 }
     );
   } catch (error: any) {
-    console.error('Delete bus error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to delete bus' },
-      { status: 500 }
-    );
+    return apiFailure(error);
   }
 }

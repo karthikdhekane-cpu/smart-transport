@@ -1,113 +1,24 @@
-// Bus Assignment API
-// Assign driver and route to bus atomically
-
 import { NextRequest, NextResponse } from 'next/server';
-import { adminFirestore } from '@/lib/firebase-admin';
+import { ApiRequestError, apiFailure, authorizeRequest, readApiBody, requireId } from '@/lib/api-auth';
 import { AssignmentService } from '@/features/backend/services/AssignmentService';
 
-export async function POST(request: NextRequest): Promise<NextResponse> {
+const service = new AssignmentService();
+
+async function change(request: NextRequest, clearing: boolean) {
+  const authorization = await authorizeRequest(request, ['admin']);
+  if (!authorization.ok) return authorization.response;
   try {
-    const body = await request.json();
-    const { busId, driverId, routeId } = body;
-
-    // Validate input
-    if (!busId) {
-      return NextResponse.json(
-        { error: 'Bus ID is required' },
-        { status: 400 }
-      );
-    }
-
-    // Check if bus exists
-    if (adminFirestore) {
-      const busRef = adminFirestore.collection('buses').doc(busId);
-      const busSnap = await busRef.get();
-      
-      if (!busSnap.exists) {
-        return NextResponse.json(
-          { error: 'Bus not found' },
-          { status: 404 }
-        );
-      }
-    }
-
-    const assignmentService = new AssignmentService();
-    let success = true;
-
-    // Assign driver if provided
-    if (driverId) {
-      success = success && await assignmentService.assignDriverToBus(driverId, busId);
-    }
-
-    // Assign route if provided
-    if (routeId) {
-      success = success && await assignmentService.assignBusToRoute(busId, routeId);
-    }
-
-    if (!success) {
-      return NextResponse.json(
-        { error: 'Assignment failed' },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json(
-      { message: 'Assignment successful' },
-      { status: 200 }
-    );
-  } catch (error: any) {
-    console.error('Bus assignment error:', error);
-    
-    return NextResponse.json(
-      { error: 'Assignment failed. Please try again.' },
-      { status: 500 }
-    );
+    const body = await readApiBody(request, ['busId', 'driverId', 'routeId']);
+    const busId = requireId(body.busId);
+    const driverId = body.driverId === undefined ? undefined : requireId(body.driverId);
+    const routeId = body.routeId === undefined ? undefined : requireId(body.routeId);
+    if (!driverId && !routeId) throw new ApiRequestError(400, 'Assignment resource required');
+    await service.updateBusLinks(busId, { driverId, routeId }, clearing);
+    return NextResponse.json({ message: clearing ? 'Assignment cleared successfully' : 'Assignment successful' });
+  } catch (error) {
+    return apiFailure(error);
   }
 }
 
-export async function DELETE(request: NextRequest): Promise<NextResponse> {
-  try {
-    const body = await request.json();
-    const { busId, driverId, routeId } = body;
-
-    // Validate input
-    if (!busId) {
-      return NextResponse.json(
-        { error: 'Bus ID is required' },
-        { status: 400 }
-      );
-    }
-
-    const assignmentService = new AssignmentService();
-    let success = true;
-
-    // Clear driver assignment if requested
-    if (driverId) {
-      success = success && await assignmentService.clearDriverAssignment(busId);
-    }
-
-    // Clear route assignment if requested
-    if (routeId) {
-      success = success && await assignmentService.clearBusAssignment(busId);
-    }
-
-    if (!success) {
-      return NextResponse.json(
-        { error: 'Clear assignment failed' },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json(
-      { message: 'Assignment cleared successfully' },
-      { status: 200 }
-    );
-  } catch (error: any) {
-    console.error('Clear assignment error:', error);
-    
-    return NextResponse.json(
-      { error: 'Failed to clear assignment. Please try again.' },
-      { status: 500 }
-    );
-  }
-}
+export function POST(request: NextRequest) { return change(request, false); }
+export function DELETE(request: NextRequest) { return change(request, true); }

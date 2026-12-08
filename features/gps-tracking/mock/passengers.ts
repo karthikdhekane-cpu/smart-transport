@@ -1,3 +1,4 @@
+// Demonstration fixtures. Contact labels are non-dialable.
 // Mock Student and Passenger Data
 
 // Mock students assigned to buses
@@ -15,21 +16,21 @@ export interface Student {
 }
 
 export const mockStudents: Student[] = [
-  { id: 'S001', name: 'Priya Sharma', rollNo: '21CS001', busId: 'BUS-01', stopId: 'stop-a2', stopName: 'Town Hall', phone: '+91 99887 76655', parentName: 'Rajesh Sharma', parentPhone: '+91 99887 76650', boardingTime: '7:05 AM' },
-  { id: 'S002', name: 'Arjun Nair', rollNo: '21CS002', busId: 'BUS-01', stopId: 'stop-a1', stopName: 'Gandhipuram Bus Stand', phone: '+91 99887 76656', parentName: 'Sunil Nair', parentPhone: '+91 99887 76651', boardingTime: '7:00 AM' },
-  { id: 'S003', name: 'Kavya Reddy', rollNo: '21CS003', busId: 'BUS-02', stopId: 'stop-b1', stopName: 'RS Puram', phone: '+91 99887 76657', parentName: 'Vishal Reddy', parentPhone: '+91 99887 76652', boardingTime: '6:45 AM' },
-  { id: 'S004', name: 'Rahul Mehta', rollNo: '21CS004', busId: 'BUS-02', stopId: 'stop-b2', stopName: 'Race Course', phone: '+91 99887 76658', parentName: 'Sameer Mehta', parentPhone: '+91 99887 76653', boardingTime: '6:55 AM' },
-  { id: 'S005', name: 'Sneha Iyer', rollNo: '21CS005', busId: 'BUS-03', stopId: 'stop-c3', stopName: 'Tiruchi Road', phone: '+91 99887 76659', parentName: 'Anand Iyer', parentPhone: '+91 99887 76654', boardingTime: '7:30 AM' },
-  { id: 'S006', name: 'Vikas Gupta', rollNo: '21CS006', busId: 'BUS-04', stopId: 'stop-d2', stopName: 'Singanallur Police Station', phone: '+91 99887 76660', parentName: 'Deepak Gupta', parentPhone: '+91 99887 76655', boardingTime: '7:10 AM' },
-  { id: 'S007', name: 'Ananya Patel', rollNo: '21CS007', busId: 'BUS-04', stopId: 'stop-d3', stopName: 'Six Feet Road', phone: '+91 99887 76661', parentName: 'Ravi Patel', parentPhone: '+91 99887 76656', boardingTime: '7:15 AM' },
-  { id: 'S008', name: 'Rohan Kumar', rollNo: '21CS008', busId: 'BUS-01', stopId: 'stop-a3', stopName: 'Peelamedu Junction', phone: '+91 99887 76662', parentName: 'Arun Kumar', parentPhone: '+91 99887 76657', boardingTime: '7:15 AM' },
-  { id: 'S009', name: 'Priyanka Menon', rollNo: '21CS009', busId: 'BUS-02', stopId: 'stop-b3', stopName: 'Coimbatore Junction', phone: '+91 99887 76663', parentName: 'Suresh Menon', parentPhone: '+91 99887 76658', boardingTime: '7:05 AM' },
-  { id: 'S010', name: 'Aditya Singh', rollNo: '21CS010', busId: 'BUS-03', stopId: 'stop-c2', stopName: 'Coimbatore Medical College', phone: '+91 99887 76664', parentName: 'Rajendra Singh', parentPhone: '+91 99887 76659', boardingTime: '7:20 AM' },
-  { id: 'S011', name: 'Pooja Ramaswamy', rollNo: '21CS011', busId: 'BUS-04', stopId: 'stop-d4', stopName: 'Chinnavedampatti', phone: '+91 99887 76665', parentName: 'Suresh Ramaswamy', parentPhone: '+91 99887 76660', boardingTime: '7:20 AM' },
-  { id: 'S012', name: 'Manoj Verma', rollNo: '21CS012', busId: 'BUS-01', stopId: 'stop-a4', stopName: 'Avinashi Road', phone: '+91 99887 76666', parentName: 'Vijay Verma', parentPhone: '+91 99887 76661', boardingTime: '7:22 AM' },
-  { id: 'S013', name: 'Divya Krishnan', rollNo: '21CS013', busId: 'BUS-02', stopId: 'stop-b4', stopName: 'Gandhipuram', phone: '+91 99887 76667', parentName: 'Ramesh Krishnan', parentPhone: '+91 99887 76662', boardingTime: '7:18 AM' },
-  { id: 'S014', name: 'Siddharth Iyer', rollNo: '21CS014', busId: 'BUS-03', stopId: 'stop-c4', stopName: 'Hosur Road', phone: '+91 99887 76668', parentName: 'Prakash Iyer', parentPhone: '+91 99887 76663', boardingTime: '7:40 AM' },
-  { id: 'S015', name: 'Neha Sharma', rollNo: '21CS015', busId: 'BUS-04', stopId: 'stop-d5', stopName: 'College Main Gate', phone: '+91 99887 76669', parentName: 'Amit Sharma', parentPhone: '+91 99887 76664', boardingTime: '7:28 AM' },
+  { id: 'S001', name: 'Demo Student 09', rollNo: 'DEMO-ROLL-01', busId: 'BUS-01', stopId: 'stop-a2', stopName: 'Town Hall', phone: 'Demo contact (no number)', parentName: 'Demo Parent 07', parentPhone: 'Demo contact (no number)', boardingTime: '7:05 AM' },
+  { id: 'S002', name: 'Demo Student 03', rollNo: 'DEMO-ROLL-02', busId: 'BUS-01', stopId: 'stop-a1', stopName: 'Gandhipuram Bus Stand', phone: 'Demo contact (no number)', parentName: 'Demo Parent 11', parentPhone: 'Demo contact (no number)', boardingTime: '7:00 AM' },
+  { id: 'S003', name: 'Demo Student 05', rollNo: 'DEMO-ROLL-03', busId: 'BUS-02', stopId: 'stop-b1', stopName: 'RS Puram', phone: 'Demo contact (no number)', parentName: 'Demo Parent 15', parentPhone: 'Demo contact (no number)', boardingTime: '6:45 AM' },
+  { id: 'S004', name: 'Demo Student 11', rollNo: 'DEMO-ROLL-04', busId: 'BUS-02', stopId: 'stop-b2', stopName: 'Race Course', phone: 'Demo contact (no number)', parentName: 'Demo Parent 10', parentPhone: 'Demo contact (no number)', boardingTime: '6:55 AM' },
+  { id: 'S005', name: 'Demo Student 14', rollNo: 'DEMO-ROLL-05', busId: 'BUS-03', stopId: 'stop-c3', stopName: 'Tiruchi Road', phone: 'Demo contact (no number)', parentName: 'Demo Parent 02', parentPhone: 'Demo contact (no number)', boardingTime: '7:30 AM' },
+  { id: 'S006', name: 'Demo Student 15', rollNo: 'DEMO-ROLL-06', busId: 'BUS-04', stopId: 'stop-d2', stopName: 'Singanallur Police Station', phone: 'Demo contact (no number)', parentName: 'Demo Parent 04', parentPhone: 'Demo contact (no number)', boardingTime: '7:10 AM' },
+  { id: 'S007', name: 'Demo Student 02', rollNo: 'DEMO-ROLL-07', busId: 'BUS-04', stopId: 'stop-d3', stopName: 'Six Feet Road', phone: 'Demo contact (no number)', parentName: 'Demo Parent 09', parentPhone: 'Demo contact (no number)', boardingTime: '7:15 AM' },
+  { id: 'S008', name: 'Demo Student 12', rollNo: 'DEMO-ROLL-08', busId: 'BUS-01', stopId: 'stop-a3', stopName: 'Peelamedu Junction', phone: 'Demo contact (no number)', parentName: 'Demo Parent 03', parentPhone: 'Demo contact (no number)', boardingTime: '7:15 AM' },
+  { id: 'S009', name: 'Demo Student 10', rollNo: 'DEMO-ROLL-09', busId: 'BUS-02', stopId: 'stop-b3', stopName: 'Coimbatore Junction', phone: 'Demo contact (no number)', parentName: 'Demo Parent 12', parentPhone: 'Demo contact (no number)', boardingTime: '7:05 AM' },
+  { id: 'S010', name: 'Demo Student 01', rollNo: 'DEMO-ROLL-10', busId: 'BUS-03', stopId: 'stop-c2', stopName: 'Coimbatore Medical College', phone: 'Demo contact (no number)', parentName: 'Demo Parent 06', parentPhone: 'Demo contact (no number)', boardingTime: '7:20 AM' },
+  { id: 'S011', name: 'Demo Student 08', rollNo: 'DEMO-ROLL-11', busId: 'BUS-04', stopId: 'stop-d4', stopName: 'Chinnavedampatti', phone: 'Demo contact (no number)', parentName: 'Demo Parent 13', parentPhone: 'Demo contact (no number)', boardingTime: '7:20 AM' },
+  { id: 'S012', name: 'Demo Student 06', rollNo: 'DEMO-ROLL-12', busId: 'BUS-01', stopId: 'stop-a4', stopName: 'Avinashi Road', phone: 'Demo contact (no number)', parentName: 'Demo Parent 14', parentPhone: 'Demo contact (no number)', boardingTime: '7:22 AM' },
+  { id: 'S013', name: 'Demo Student 04', rollNo: 'DEMO-ROLL-13', busId: 'BUS-02', stopId: 'stop-b4', stopName: 'Gandhipuram', phone: 'Demo contact (no number)', parentName: 'Demo Parent 08', parentPhone: 'Demo contact (no number)', boardingTime: '7:18 AM' },
+  { id: 'S014', name: 'Demo Student 13', rollNo: 'DEMO-ROLL-14', busId: 'BUS-03', stopId: 'stop-c4', stopName: 'Hosur Road', phone: 'Demo contact (no number)', parentName: 'Demo Parent 05', parentPhone: 'Demo contact (no number)', boardingTime: '7:40 AM' },
+  { id: 'S015', name: 'Demo Student 07', rollNo: 'DEMO-ROLL-15', busId: 'BUS-04', stopId: 'stop-d5', stopName: 'College Main Gate', phone: 'Demo contact (no number)', parentName: 'Demo Parent 01', parentPhone: 'Demo contact (no number)', boardingTime: '7:28 AM' },
 ];
 
 // Get students by bus ID

@@ -1,3 +1,4 @@
+import { useAuth } from '@/lib/auth-context';
 // useAttendance Hook - Custom React hook for attendance management
 // Provides attendance records and QR/RFID scanning
 
@@ -30,22 +31,26 @@ export interface UseAttendanceReturn {
 }
 
 export function useAttendance(): UseAttendanceReturn {
+  const { role, idToken } = useAuth();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    if (role !== 'driver' || !idToken) return;
+    let current = true;
     const loadData = async () => {
       try {
         const recordsData = await getAttendanceRecords();
-        setRecords(recordsData);
+        if (current) setRecords(recordsData);
       } catch (e) {
         console.error('Failed to load attendance records:', e);
       } finally {
-        setIsLoading(false);
+        if (current) setIsLoading(false);
       }
     };
-    loadData();
-  }, []);
+    void loadData();
+    return () => { current = false; };
+  }, [role, idToken]);
 
   const recordsByBus = useCallback((busId: string) => {
     return records.filter(r => r.busId === busId);

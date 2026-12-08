@@ -23,7 +23,7 @@ export default function SafetyPage() {
   ];
 
   return (
-    <DashboardLayout role="student" navItems={navItems} userName="Priya Sharma">
+    <DashboardLayout role="student" navItems={navItems} userName="Demo Student 09">
       <div className="space-y-6">
         {/* Header */}
         <div>
@@ -41,7 +41,7 @@ export default function SafetyPage() {
             </div>
             <div className="flex-1">
               <p className="text-red-600 font-bold text-sm">Women Safety Mode Active</p>
-              <p className="text-red-500/70 text-xs mt-0.5">Enhanced monitoring enabled — unusual stops will trigger auto-alert</p>
+              <p className="text-red-500/70 text-xs mt-0.5">Demonstration of enhanced monitoring and unusual-stop alerts</p>
             </div>
             <button onClick={() => setWomenSafetyMode(false)} className="text-red-400 hover:text-red-600 text-lg transition-colors">×</button>
           </div>
@@ -57,25 +57,25 @@ export default function SafetyPage() {
             </h3>
             <p className="text-[#64748b] text-sm mb-6">
               {womenSafetyMode
-                ? 'Hold 3 seconds — triggers emergency alert with location sharing'
-                : 'Hold for 3 seconds to trigger emergency alert'}
+                ? 'Hold for 3 seconds to simulate an alert with a sample location'
+                : 'Hold for 3 seconds to start the SOS demonstration'}
             </p>
 
             <SOSButton
-              userName="Priya Sharma"
+              userName="Demo Student 09"
               busId="BUS-01"
               location="Town Hall Stop, Coimbatore"
               size="lg"
             />
 
             <p className="text-[#94a3b8] text-xs mt-5">
-              Notifies: Driver · Admin · Emergency contacts · Police
+              Simulated notifications only. For real emergencies, contact local emergency services directly.
             </p>
 
             {womenSafetyMode && (
               <div className="mt-4 w-full rounded-xl p-3 text-xs text-red-600 font-semibold text-center border border-red-200"
                 style={{background:'rgba(239,68,68,0.06)'}}>
-                🔴 Enhanced protection active — location shared with emergency contacts
+                Enhanced monitoring preview uses a sample location
               </div>
             )}
           </div>
@@ -95,7 +95,7 @@ export default function SafetyPage() {
                 <div className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow-sm transition-all duration-300 ${womenSafetyMode ? 'left-8' : 'left-1'}`}/>
               </button>
             </div>
-            <p className="text-[#64748b] text-sm mb-5">Enhanced safety monitoring for night travel and unusual stops.</p>
+            <p className="text-[#64748b] text-sm mb-5">Preview safety features for night travel and unusual stops.</p>
             <div className="space-y-2.5">
               {[
                 'Unusual night stop detection',
@@ -119,7 +119,7 @@ export default function SafetyPage() {
 
         {/* Safety timeline */}
         <div className="glass rounded-2xl p-6">
-          <h3 className="font-bold text-[#0f172a] mb-4">📋 Today's Safety Log</h3>
+          <h3 className="font-bold text-[#0f172a] mb-4">📋 Today&apos;s Safety Log</h3>
           <div className="space-y-3">
             {safetyEvents.map((e, i) => (
               <div key={i} className="flex items-center gap-4 p-3 rounded-xl border border-[#e2e8f0] bg-white/60">
@@ -137,12 +137,12 @@ export default function SafetyPage() {
 
         {/* Emergency contacts */}
         <div className="glass rounded-2xl p-6">
-          <h3 className="font-bold text-[#0f172a] mb-4">📞 Emergency Contacts</h3>
+          <h3 className="font-bold text-[#0f172a] mb-4">Demonstration Contacts</h3>
           <div className="grid md:grid-cols-3 gap-4">
             {[
-              { name:'College Security', phone:'0422-123456', icon:'🏫' },
-              { name:'Transport Office', phone:'0422-234567', icon:'🚌' },
-              { name:'Police Control',   phone:'100',         icon:'👮' },
+              { name:'College Security', phone:'Demo contact (no number)', icon:'🏫' },
+              { name:'Transport Office', phone:'Demo contact (no number)', icon:'🚌' },
+              { name:'Police Control',   phone:'Demo contact (no number)',         icon:'👮' },
             ].map(c => (
               <div key={c.name} className="rounded-xl p-4 flex items-center gap-3 border border-[#e2e8f0] bg-white/60 hover-card">
                 <span className="text-2xl">{c.icon}</span>

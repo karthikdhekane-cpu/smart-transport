@@ -1,13 +1,14 @@
+// Demonstration fixtures. Contact labels are non-dialable.
 // Mock GPS coordinates for college area (Coimbatore, TN)
 export const COLLEGE_CENTER = { lat: 11.0168, lng: 76.9558 };
 
 export const mockBuses = [
   {
     id: 'BUS-01',
-    number: 'TN 38 AB 1234',
+    number: 'DEMO-PLATE-01',
     route: 'Route A — Gandhipuram',
-    driver: 'Rajesh Kumar',
-    driverPhone: '+91 98765 43210',
+    driver: 'Demo Driver 04',
+    driverPhone: 'Demo contact (no number)',
     capacity: 52,
     occupancy: 38,
     status: 'moving' as const,
@@ -21,10 +22,10 @@ export const mockBuses = [
   },
   {
     id: 'BUS-02',
-    number: 'TN 38 CD 5678',
+    number: 'DEMO-PLATE-02',
     route: 'Route B — RS Puram',
-    driver: 'Murugan S',
-    driverPhone: '+91 98765 43211',
+    driver: 'Demo Driver 03',
+    driverPhone: 'Demo contact (no number)',
     capacity: 52,
     occupancy: 45,
     status: 'moving' as const,
@@ -38,10 +39,10 @@ export const mockBuses = [
   },
   {
     id: 'BUS-03',
-    number: 'TN 38 EF 9012',
+    number: 'DEMO-PLATE-03',
     route: 'Route C — Peelamedu',
-    driver: 'Suresh P',
-    driverPhone: '+91 98765 43212',
+    driver: 'Demo Driver 05',
+    driverPhone: 'Demo contact (no number)',
     capacity: 52,
     occupancy: 20,
     status: 'stopped' as const,
@@ -55,10 +56,10 @@ export const mockBuses = [
   },
   {
     id: 'BUS-04',
-    number: 'TN 38 GH 3456',
+    number: 'DEMO-PLATE-04',
     route: 'Route D — Singanallur',
-    driver: 'Anand R',
-    driverPhone: '+91 98765 43213',
+    driver: 'Demo Driver 01',
+    driverPhone: 'Demo contact (no number)',
     capacity: 52,
     occupancy: 50,
     status: 'moving' as const,
@@ -101,24 +102,24 @@ export const mockRoutes = [
 ];
 
 export const mockStudents = [
-  { id: 'S001', name: 'Priya Sharma', rollNo: '21CS001', busId: 'BUS-01', stop: 'Town Hall', phone: '+91 99887 76655' },
-  { id: 'S002', name: 'Arjun Nair', rollNo: '21CS002', busId: 'BUS-01', stop: 'Gandhipuram Bus Stand', phone: '+91 99887 76656' },
-  { id: 'S003', name: 'Kavya Reddy', rollNo: '21CS003', busId: 'BUS-02', stop: 'RS Puram', phone: '+91 99887 76657' },
-  { id: 'S004', name: 'Rahul Mehta', rollNo: '21CS004', busId: 'BUS-02', stop: 'Race Course', phone: '+91 99887 76658' },
-  { id: 'S005', name: 'Sneha Iyer', rollNo: '21CS005', busId: 'BUS-03', stop: 'Peelamedu Junction', phone: '+91 99887 76659' },
+  { id: 'S001', name: 'Demo Student 09', rollNo: 'DEMO-ROLL-01', busId: 'BUS-01', stop: 'Town Hall', phone: 'Demo contact (no number)' },
+  { id: 'S002', name: 'Demo Student 03', rollNo: 'DEMO-ROLL-02', busId: 'BUS-01', stop: 'Gandhipuram Bus Stand', phone: 'Demo contact (no number)' },
+  { id: 'S003', name: 'Demo Student 05', rollNo: 'DEMO-ROLL-03', busId: 'BUS-02', stop: 'RS Puram', phone: 'Demo contact (no number)' },
+  { id: 'S004', name: 'Demo Student 11', rollNo: 'DEMO-ROLL-04', busId: 'BUS-02', stop: 'Race Course', phone: 'Demo contact (no number)' },
+  { id: 'S005', name: 'Demo Student 14', rollNo: 'DEMO-ROLL-05', busId: 'BUS-03', stop: 'Peelamedu Junction', phone: 'Demo contact (no number)' },
 ];
 
 export const mockDrivers = [
-  { id: 'D001', name: 'Rajesh Kumar', busId: 'BUS-01', license: 'TN-38-2019-0012345', experience: '8 years', safetyScore: 94, trips: 1240, phone: '+91 98765 43210' },
-  { id: 'D002', name: 'Murugan S', busId: 'BUS-02', license: 'TN-38-2017-0054321', experience: '11 years', safetyScore: 88, trips: 1890, phone: '+91 98765 43211' },
-  { id: 'D003', name: 'Suresh P', busId: 'BUS-03', license: 'TN-38-2020-0098765', experience: '6 years', safetyScore: 97, trips: 980, phone: '+91 98765 43212' },
-  { id: 'D004', name: 'Anand R', busId: 'BUS-04', license: 'TN-38-2016-0011223', experience: '12 years', safetyScore: 91, trips: 2100, phone: '+91 98765 43213' },
+  { id: 'D001', name: 'Demo Driver 04', busId: 'BUS-01', license: 'DEMO-LICENSE-04', experience: '8 years', safetyScore: 94, trips: 1240, phone: 'Demo contact (no number)' },
+  { id: 'D002', name: 'Demo Driver 03', busId: 'BUS-02', license: 'DEMO-LICENSE-02', experience: '11 years', safetyScore: 88, trips: 1890, phone: 'Demo contact (no number)' },
+  { id: 'D003', name: 'Demo Driver 05', busId: 'BUS-03', license: 'DEMO-LICENSE-05', experience: '6 years', safetyScore: 97, trips: 980, phone: 'Demo contact (no number)' },
+  { id: 'D004', name: 'Demo Driver 01', busId: 'BUS-04', license: 'DEMO-LICENSE-01', experience: '12 years', safetyScore: 91, trips: 2100, phone: 'Demo contact (no number)' },
 ];
 
 export const mockAlerts = [
   { id: 'A001', type: 'delay', message: 'BUS-02 delayed by 8 minutes due to traffic', time: '2 min ago', severity: 'warning' },
   { id: 'A002', type: 'arrival', message: 'BUS-01 arriving at Main Gate in 8 minutes', time: '5 min ago', severity: 'info' },
-  { id: 'A003', type: 'sos', message: 'SOS triggered on BUS-04 — Driver Anand R', time: '12 min ago', severity: 'critical' },
+  { id: 'A003', type: 'sos', message: 'SOS triggered on BUS-04 — Driver Demo Driver 01', time: '12 min ago', severity: 'critical' },
   { id: 'A004', type: 'deviation', message: 'BUS-03 route deviation detected near Peelamedu', time: '18 min ago', severity: 'warning' },
 ];
 

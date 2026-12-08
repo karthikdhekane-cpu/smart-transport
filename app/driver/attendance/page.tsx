@@ -31,11 +31,12 @@ export default function AttendancePage() {
   
   // Load driver info and attendance
   useEffect(() => {
+    if (!currentUser) return;
     const loadData = async () => {
       try {
         // Get driver profile
         const driverRes = await fetch('/api/drivers/me', {
-          headers: { 'Authorization': `Bearer ${currentUser ? await currentUser.getIdToken() : ''}` },
+          headers: { 'Authorization': `Bearer ${await currentUser.getIdToken()}` },
         });
         if (driverRes.ok) {
           const data = await driverRes.json();
@@ -53,7 +54,7 @@ export default function AttendancePage() {
         // Get active trip
         if (currentUser?.uid) {
           const tripsRes = await fetch(`/api/trips?driverId=${currentUser.uid}`, {
-            headers: { 'Authorization': `Bearer ${currentUser ? await currentUser.getIdToken() : ''}` },
+            headers: { 'Authorization': `Bearer ${await currentUser.getIdToken()}` },
           });
           
           if (tripsRes.ok) {
@@ -66,13 +67,13 @@ export default function AttendancePage() {
         }
         
         // Load students for this bus
-        if (myBus?.id) {
+        {
           const studentsRes = await fetch(`/api/students`, {
-            headers: { 'Authorization': `Bearer ${currentUser ? await currentUser.getIdToken() : ''}` },
+            headers: { 'Authorization': `Bearer ${await currentUser.getIdToken()}` },
           });
           if (studentsRes.ok) {
             const studentsData = await studentsRes.json();
-            setAvailableStudents(studentsData.students?.filter((s: any) => s.busId === myBus.id) || []);
+            setAvailableStudents(studentsData.students || []);
           }
         }
       } catch (err: any) {

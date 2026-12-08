@@ -67,7 +67,7 @@ export interface Trip extends BaseEntity {
   routeId: string;
   startTime?: number;
   endTime?: number;
-  status: 'pending' | 'active' | 'completed';
+  status: 'scheduled' | 'active' | 'completed' | 'cancelled';
   studentCount: number;
 }
 
