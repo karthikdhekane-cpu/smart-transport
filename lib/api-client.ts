@@ -5,6 +5,13 @@ import { auth } from './firebase';
 export interface ApiOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: any;
+  signal?: AbortSignal;
+}
+
+export class ApiResponseError extends Error {
+  constructor(readonly status: number, message: string, readonly code?: string) {
+    super(message);
+  }
 }
 
 export async function apiRequest<T>(endpoint: string, options: ApiOptions = {}): Promise<T> {
@@ -14,6 +21,7 @@ export async function apiRequest<T>(endpoint: string, options: ApiOptions = {}):
   const token = await user.getIdToken();
   const response = await fetch(endpoint, {
     method: options.method || 'GET',
+    signal: options.signal,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
@@ -21,7 +29,7 @@ export async function apiRequest<T>(endpoint: string, options: ApiOptions = {}):
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(data.error || `API error: ${response.status}`);
+    throw new ApiResponseError(response.status, data.error || `API error: ${response.status}`, typeof data.code === "string" && /^[A-Z_]{1,60}$/.test(data.code) ? data.code : undefined);
   }
 
   return data;

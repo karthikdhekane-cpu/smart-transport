@@ -1,5 +1,6 @@
 'use client';
 import { motion } from 'framer-motion';
+import { useLandingMotion } from './useLandingMotion';
 import clsx from 'clsx';
 
 interface FeatureSpotlightProps {
@@ -19,15 +20,17 @@ export default function FeatureSpotlight({
   index,
   variant = 'center',
 }: FeatureSpotlightProps) {
+  const { mobile, viewport, transition } = useLandingMotion();
   const isLeft = variant === 'left';
   const isRight = variant === 'right';
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 32 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ delay: index * 0.08, duration: 0.6 }}
+      data-landing-reveal
+      initial={mobile ? false : { opacity: 0, y: 32 }}
+      whileInView={mobile ? undefined : { opacity: 1, y: 0 }}
+      viewport={viewport}
+      transition={transition({ delay: index * 0.08, duration: 0.6 })}
       className={clsx(
         'relative flex items-center gap-8 lg:gap-12 p-8 lg:p-12 rounded-3xl',
         'glass hover:shadow-deep transition-all duration-500 hover-card',
@@ -49,10 +52,11 @@ export default function FeatureSpotlight({
 
       {/* Icon */}
       <motion.div
-        initial={{ scale: 0, rotate: -10 }}
-        whileInView={{ scale: 1, rotate: 0 }}
-        viewport={{ once: true }}
-        transition={{ delay: index * 0.08 + 0.15, duration: 0.5 }}
+        data-landing-reveal
+        initial={mobile ? false : { scale: 0, rotate: -10 }}
+        whileInView={mobile ? undefined : { scale: 1, rotate: 0 }}
+        viewport={viewport}
+        transition={transition({ delay: index * 0.08 + 0.15, duration: 0.5 })}
         className="relative z-10 flex-shrink-0"
       >
         <div
@@ -74,10 +78,11 @@ export default function FeatureSpotlight({
       {/* Content */}
       <div className="relative z-10 flex-1 space-y-4">
         <motion.div
-          initial={{ opacity: 0, x: isLeft ? 32 : isRight ? -32 : 0 }}
-          whileInView={{ opacity: 1, x: 0 }}
-          viewport={{ once: true }}
-          transition={{ delay: index * 0.08 + 0.2, duration: 0.5 }}
+          data-landing-reveal
+          initial={mobile ? false : { opacity: 0, x: isLeft ? 32 : isRight ? -32 : 0 }}
+          whileInView={mobile ? undefined : { opacity: 1, x: 0 }}
+          viewport={viewport}
+          transition={transition({ delay: index * 0.08 + 0.2, duration: 0.5 })}
         >
           <h3
             className="text-2xl lg:text-3xl font-black tracking-tight text-[#0f172a]"
@@ -88,10 +93,11 @@ export default function FeatureSpotlight({
         </motion.div>
 
         <motion.p
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ delay: index * 0.08 + 0.25, duration: 0.5 }}
+          data-landing-reveal
+          initial={mobile ? false : { opacity: 0 }}
+          whileInView={mobile ? undefined : { opacity: 1 }}
+          viewport={viewport}
+          transition={transition({ delay: index * 0.08 + 0.25, duration: 0.5 })}
           className="text-[16px] lg:text-[18px] text-[#64748b] leading-relaxed max-w-xl"
         >
           {description}

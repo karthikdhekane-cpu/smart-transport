@@ -3,47 +3,41 @@ import { test, expect } from './fixtures';
 test.describe('Parent Bus Tracking', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/parent/tracking');
-    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('combobox', { name: 'Linked student' })).toBeVisible();
   });
 
-  test('should display map component', async ({ page }) => {
-    // Check for map container
-    await expect(page.locator('text=/Live Map/i')).toBeVisible();
+  test('shows the assigned vehicle location panel', async ({ page }) => {
+    await expect(page.getByRole('heading', { name: /Live Map/ })).toBeVisible();
   });
 
-  test('should display assigned bus information', async ({ page }) => {
-    await expect(page.locator('text=/Bus Number/i')).toBeVisible();
-    await expect(page.locator('text=/DEMO-PLATE-01/i')).toBeVisible();
+  test('displays the assigned bus from the emulator', async ({ page }) => {
+    await expect(page.getByText('Bus Number: Synthetic bus', { exact: true })).toBeVisible();
   });
 
-  test('should display current speed', async ({ page }) => {
-    await expect(page.locator('text=/Current Speed/i')).toBeVisible();
-    await expect(page.locator('text=/km\/h/i')).toBeVisible();
+  test('does not invent speed for an unavailable fix', async ({ page }) => {
+    await expect(page.getByText(/km\/h/)).toHaveCount(0);
   });
 
-  test('should display next stop', async ({ page }) => {
-    await expect(page.locator('text=/Next Stop/i')).toBeVisible();
+  test('shows the authenticated linked student selector', async ({ page }) => {
+    await expect(page.getByRole('combobox', { name: 'Linked student' })).toHaveValue('regression-student');
   });
 
-  test('should display bus status', async ({ page }) => {
-    // Use specific context to avoid strict mode violation
-    await expect(page.locator('text=/Bus Status/i')).toBeVisible();
+  test('reports the current trip state', async ({ page }) => {
+    await expect(page.getByText('Bus Status: No active trip')).toBeVisible();
   });
 
-  test('should display route timeline', async ({ page }) => {
-    await expect(page.locator('text=/Route Timeline/i')).toBeVisible();
-    
-    // Check for route stops (use first to avoid strict mode violation)
-    await expect(page.locator('text=/Town Hall/i').first()).toBeVisible();
-    await expect(page.locator('text=/Peelamedu Junction/i')).toBeVisible();
+  test('does not show a simulated route timeline as current', async ({ page }) => {
+    await expect(page.getByRole('heading',{name:'Route Timeline'})).toBeVisible();
+    await expect(page.getByRole('region',{name:'Route Timeline'}).getByText('Synthetic stop one',{exact:true})).toBeVisible();
+    await expect(page.getByText('Bus is here now',{exact:true})).toHaveCount(0);
+    await expect(page.getByText('Bus location unavailable')).toBeVisible();
   });
 
-  test('should display ETA information', async ({ page }) => {
-    await expect(page.locator('text=/ETA Information/i')).toBeVisible();
-    await expect(page.locator('text=/Estimated Arrival/i')).toBeVisible();
+  test('does not infer arrival time from the assignment', async ({ page }) => {
+    await expect(page.getByTestId('eta-value')).toHaveText('ETA unavailable');
   });
 
-  test('should display child stop indicator', async ({ page }) => {
-    await expect(page.locator('text=/Your child\'s stop/i')).toBeVisible();
+  test('distinguishes vehicle assignment from verified boarding', async ({ page }) => {
+    await expect(page.getByText(/does not confirm boarding/)).toBeVisible();
   });
 });

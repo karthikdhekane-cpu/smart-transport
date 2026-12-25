@@ -28,6 +28,9 @@ export class AssignmentService {
       })));
       const active = await transaction.get(adminFirestore.collection('trips')
         .where('busId', '==', busId).where('status', '==', 'active').limit(1));
+      const routeChanging=records.some(link=>link.field==='routeId'&&(clearing||bus.get('routeId')!==link.id||link.record.get('busId')!==busId));
+      const affected=routeChanging?await transaction.get(adminFirestore.collection('students').where('busId','==',busId).limit(451)):null;
+      if(affected&&affected.size>450)throw new ApiRequestError(409,'Too many assigned students; clear student assignments first');
       const patch: Record<string, string | number | null> = { updatedAt: Date.now() };
       for (const link of records) {
         if (!link.record.exists) throw new ApiRequestError(404, 'Assignment resource not found');
@@ -43,6 +46,7 @@ export class AssignmentService {
         patch[link.field] = clearing ? null : link.id!;
         transaction.update(link.record.ref, { busId: clearing ? null : busId, updatedAt: patch.updatedAt });
       }
+      for(const student of affected?.docs??[])if(student.get('pickupStopId')||student.get('pickupRouteId'))transaction.update(student.ref,{pickupStopId:null,pickupRouteId:null,updatedAt:patch.updatedAt});
       transaction.update(ref, patch);
     });
   }

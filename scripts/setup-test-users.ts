@@ -5,7 +5,7 @@
  * Creates development-only test accounts with proper custom claims
  * for role-based access testing.
  *
- * Usage: tsx scripts/setup-test-users.ts
+ * Usage: npm run demo:start
  *
  * This script provisions synthetic users in the demo emulators.
  */
@@ -27,7 +27,7 @@ interface TestUser {
   password: string;
   role: 'student' | 'driver' | 'admin' | 'parent';
   name: string;
-  additionalData?: Record<string, any>;
+  additionalData?: Record<string, string>;
 }
 
 const testUsers: TestUser[] = [
@@ -37,6 +37,7 @@ const testUsers: TestUser[] = [
     role: 'student',
     name: 'Student Test',
     additionalData: {
+      studentId: 'manual-student',
       rollNo: 'DEMO-ROLL-01',
       class: 'Computer Science',
     },
@@ -47,8 +48,8 @@ const testUsers: TestUser[] = [
     role: 'driver',
     name: 'Driver Test',
     additionalData: {
-      driverId: 'D001',
-      busId: 'BUS-01',
+      driverId: 'manual-driver',
+      busId: 'manual-bus',
     },
   },
   {
@@ -66,79 +67,88 @@ const testUsers: TestUser[] = [
     role: 'parent',
     name: 'Parent Test',
     additionalData: {
-      parentId: 'P001',
+      parentId: 'manual-parent',
       childName: 'Child Test',
       childRollNo: 'DEMO-ROLL-01',
     },
   },
 ];
 
-async function createTestUser(user: TestUser): Promise<void> {
-  console.log(`Creating user: ${user.email} (${user.role})`);
-
+async function provisionTestUser(user: TestUser) {
+  const settings = { password: user.password, displayName: user.name, disabled: false };
+  let record;
   try {
-    // Create Firebase user
-    const userRecord = await auth.createUser({
-      email: user.email,
-      password: user.password,
-      displayName: user.name,
-    });
+    record = await auth.getUserByEmail(user.email);
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'auth/user-not-found') throw error;
+  }
+  record = record ? await auth.updateUser(record.uid, settings) :
+    await auth.createUser({ email: user.email, ...settings });
 
-    console.log(`  ✓ Firebase user created: ${userRecord.uid}`);
+  await auth.setCustomUserClaims(record.uid, { role: user.role });
+  const profile = db.collection('users').doc(record.uid);
+  const existing = await profile.get();
+  await profile.set({
+    uid: record.uid,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    createdAt: existing.get('createdAt') ?? FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+    ...user.additionalData,
+  });
+  console.log('Provisioned synthetic ' + user.role + ' account and profile');
+  return record.uid;
+}
 
-    // Set custom claims for role
-    await auth.setCustomUserClaims(userRecord.uid, {
-      role: user.role,
-    });
-
-    console.log(`  ✓ Custom claims set: role=${user.role}`);
-
-    // Create user profile in Firestore
-    const profileData = {
-      uid: userRecord.uid,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-      ...user.additionalData,
+async function main() {
+  const ids = new Map<TestUser['role'], string>();
+  try {
+    for (const user of testUsers) ids.set(user.role, await provisionTestUser(user));
+    const records = {
+      'students/manual-student': {
+        userId: ids.get('student'), name: 'Student Test', rollNo: 'DEMO-ROLL-01', busId: 'manual-bus',
+      },
+      'parents/manual-parent': { userId: ids.get('parent'), studentIds: ['manual-student'] },
+      'drivers/manual-driver': { userId: ids.get('driver'), name: 'Driver Test', busId: 'manual-bus' },
+      'buses/manual-bus': { number: 'Demo Manual Bus', driverId: 'manual-driver', routeId: 'manual-route', capacity: 24 },
+      'routes/manual-route': { name: 'Demo Manual Route', busId: 'manual-bus', stops: [] },
     };
-
-    await db.collection('users').doc(userRecord.uid).set(profileData);
-
-    console.log(`  ✓ User profile created in Firestore`);
-    console.log('');
-
-  } catch (error: any) {
-    if (error.code === 'auth/email-already-exists') {
-      console.log(`  ⚠ User already exists, updating custom claims...`);
-
-      // Find the user by email
-      const userRecord = await auth.getUserByEmail(user.email);
-
-      // Update custom claims
-      await auth.setCustomUserClaims(userRecord.uid, {
-        role: user.role,
+    const batch = db.batch();
+    for (const [path, record] of Object.entries(records)) batch.set(db.doc(path), record, { merge: true });
+    await batch.commit();
+    const driverId = ids.get('driver');
+    if (!driverId) throw new Error('Missing synthetic driver account');
+    const trips = db.collection('trips');
+    await db.runTransaction(async (transaction) => {
+      const demoTrip = trips.doc('manual-trip');
+      const active = trips.where('status', '==', 'active');
+      const [existing, forBus, forDriver] = await Promise.all([
+        transaction.get(demoTrip),
+        transaction.get(active.where('busId', '==', 'manual-bus').limit(1)),
+        transaction.get(active.where('driverId', '==', driverId).limit(1)),
+      ]);
+      if (existing.exists || !forBus.empty || !forDriver.empty) return;
+      const now = Date.now();
+      transaction.create(demoTrip, {
+        id: demoTrip.id,
+        busId: 'manual-bus',
+        routeId: 'manual-route',
+        driverId,
+        status: 'active',
+        studentCount: 1,
+        startTime: now,
+        createdAt: now,
+        updatedAt: now,
       });
-
-      console.log(`  ✓ Custom claims updated: role=${user.role}`);
-      console.log('');
-    } else {
-      throw error;
-    }
+    });
+    console.log('Provisioned synthetic assignments and checked the demonstration trip');
+  } finally {
+    await deleteApp(auth.app);
   }
 }
 
-async function main(): Promise<void> {
-  for (const user of testUsers) {
-    await createTestUser(user);
-  }
-
-  // Cleanup
-  await deleteApp(auth.app);
-}
-
-main().catch((error) => {
-  console.error('Fatal error:', error);
-  process.exit(1);
+main().catch((error: unknown) => {
+  console.error('Demo user provisioning failed', (error as { code?: string }).code ?? 'unknown error');
+  process.exitCode = 1;
 });

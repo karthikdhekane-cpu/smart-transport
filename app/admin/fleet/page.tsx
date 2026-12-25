@@ -1,8 +1,11 @@
 'use client';
-import { useState, useEffect } from 'react';
+
+import { useState } from 'react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
-import MapMock from '@/components/map/MapMock';
-import { mockBuses, mockRoutes } from '@/lib/mockData';
+import { BusLocation } from '@/features/gps-tracking/components/live/BusLocation';
+import { useGpsFeed } from '@/features/gps-tracking/components/live/useGpsFeed';
+import { useAuth } from '@/lib/auth-context';
+import type { FleetTracking } from '@/lib/live-gps';
 
 const navItems = [
   { href:'/admin',           icon:'🏠', label:'Dashboard' },
@@ -15,97 +18,57 @@ const navItems = [
   { href:'/admin/routes',    icon:'🗺️', label:'Routes' },
 ];
 
+const locations = (data: FleetTracking) => data.buses.map(bus => bus.location);
+
 export default function FleetPage() {
-  const [buses, setBuses] = useState(mockBuses);
-  const [selected, setSelected] = useState<string|null>(null);
-
-  useEffect(() => {
-    const t = setInterval(() => {
-      setBuses(prev => prev.map(b => ({
-        ...b,
-        lat: b.lat + (Math.random()-0.5)*0.0003,
-        lng: b.lng + (Math.random()-0.5)*0.0003,
-        speed: b.status==='moving' ? Math.round(30+Math.random()*30) : 0,
-      })));
-    }, 2000);
-    return () => clearInterval(t);
-  }, []);
-
-  const selectedBus = buses.find(b => b.id === selected);
-
+  const { currentUser } = useAuth();
   return (
-    <DashboardLayout role="admin" navItems={navItems} userName="Admin">
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-black">Fleet Monitor 🚌</h1>
-          <p className="text-gray-400 text-sm mt-1">Real-time tracking of all {buses.length} buses</p>
+    <DashboardLayout role="admin" navItems={navItems}>
+      <h1 className="text-2xl font-black">Fleet Monitor 🚌</h1>
+      {currentUser && <FleetLocations key={currentUser.uid}/>}
+    </DashboardLayout>
+  );
+}
+
+function FleetLocations() {
+  const [pages, setPages] = useState<string[]>(['']);
+  const cursor = pages.at(-1) ?? '';
+  return <FleetPageLocations key={cursor} cursor={cursor}
+    onPrevious={pages.length > 1 ? () => setPages(pages.slice(0, -1)) : undefined}
+    onNext={next => setPages([...pages, next])}/>;
+}
+
+function FleetPageLocations({ cursor, onPrevious, onNext }: {
+  cursor: string;
+  onPrevious?: () => void;
+  onNext: (cursor: string) => void;
+}) {
+  const feed = useGpsFeed('/api/gps?fleet=1' + (cursor ? '&after=' + encodeURIComponent(cursor) : ''), locations);
+  const data = feed?.data;
+  const [selected,setSelected]=useState<string|null>(null);
+  const selectedBus=data?.buses.find(bus=>bus.busId===selected);
+  const nextCursor = data?.nextCursor;
+  return (
+    <section className="mt-5">
+      <p className="text-sm mb-4">Vehicle locations from driver GPS. Speed is unavailable.</p>
+      {!data && <p role="status">{feed?.error ?? 'Connecting to the location service'}</p>}
+      {data && data.buses.length === 0 && <p role="status">No buses found</p>}
+      <div className="grid lg:grid-cols-3 gap-6">
+        <div className="space-y-3">
+          {data?.buses.map(bus => <article key={bus.busId} className={`glass rounded-2xl p-4 hover-card transition-all ${selected===bus.busId?'border border-[#00C853]/50':''}`} aria-label={bus.busNumber}>
+            <button className="w-full flex items-center justify-between mb-2 text-left" onClick={()=>setSelected(selected===bus.busId?null:bus.busId)}><h2 className="font-bold text-white">{bus.busNumber}</h2><span className={`text-xs px-2 py-0.5 rounded-full ${bus.active?'bg-[#00C853]/20 text-[#00C853]':'bg-white/10 text-gray-400'}`}>{bus.active?'Active trip':'No active trip'}</span></button>
+            <div className="text-xs text-gray-400 space-y-1"><BusLocation bus={bus} age={feed?.age??0}/></div>
+          </article>)}
         </div>
-
-        <div className="grid lg:grid-cols-3 gap-6">
-          {/* Bus list */}
-          <div className="space-y-3">
-            {buses.map(bus => (
-              <button
-                key={bus.id}
-                onClick={() => setSelected(bus.id === selected ? null : bus.id)}
-                className={`w-full text-left glass rounded-2xl p-4 hover-card transition-all ${selected===bus.id?'border border-[#00C853]/50':''}`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-bold text-white">{bus.id}</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${bus.status==='moving'?'bg-[#00C853]/20 text-[#00C853]':'bg-white/10 text-gray-400'}`}>
-                    {bus.status}
-                  </span>
-                </div>
-                <div className="text-xs text-gray-400 space-y-1">
-                  <div>{bus.route}</div>
-                  <div className="flex justify-between">
-                    <span>{bus.driver}</span>
-                    <span className="neon-text font-bold">ETA {bus.eta}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>{bus.speed} km/h</span>
-                    <span>{bus.occupancy}/{bus.capacity} seats</span>
-                  </div>
-                </div>
-                <div className="mt-2 h-1 bg-white/5 rounded-full overflow-hidden">
-                  <div className="h-full rounded-full" style={{width:`${(bus.occupancy/bus.capacity)*100}%`, background:bus.color}}/>
-                </div>
-              </button>
-            ))}
-          </div>
-
-          {/* Map */}
-          <div className="lg:col-span-2 glass rounded-2xl p-4">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-white">
-                {selectedBus ? `${selectedBus.id} — ${selectedBus.route}` : 'All Buses'}
-              </h3>
-              <span className="text-xs text-[#00C853] glass-green px-2 py-1 rounded-full">Live</span>
-            </div>
-            <MapMock
-              buses={selectedBus ? [selectedBus] : buses}
-              route={selectedBus ? mockRoutes.find(r=>r.busId===selectedBus.id) : mockRoutes[0]}
-              height={460}
-              showAllBuses
-            />
-            {selectedBus && (
-              <div className="mt-4 grid grid-cols-4 gap-3">
-                {[
-                  { l:'Speed', v:`${selectedBus.speed} km/h` },
-                  { l:'Occupancy', v:`${selectedBus.occupancy}/${selectedBus.capacity}` },
-                  { l:'ETA', v:selectedBus.eta },
-                  { l:'Safety', v:`${selectedBus.safetyScore}%` },
-                ].map(s => (
-                  <div key={s.l} className="glass rounded-xl p-3 text-center">
-                    <div className="text-sm font-bold neon-text">{s.v}</div>
-                    <div className="text-xs text-gray-500">{s.l}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+        <div className="lg:col-span-2 glass rounded-2xl p-4"><div className="flex items-center justify-between mb-4"><h3 className="font-bold text-white">{selectedBus?selectedBus.busNumber:'All Buses'}</h3><span className="text-xs text-[#00C853] glass-green px-2 py-1 rounded-full">Live</span></div>
+          <div className="min-h-64 glass rounded-xl p-5">{selectedBus?<BusLocation bus={selectedBus} age={feed?.age??0}/>:<div className="flex h-56 items-center justify-center text-gray-400 text-sm text-center">Select a registered bus to inspect its current real GPS location and optional map.</div>}</div>
+          {selectedBus&&<div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">{['Speed','Occupancy','ETA','Safety'].map(label=><div className="glass rounded-xl p-3 text-center" key={label}><div className="text-sm font-bold neon-text">—</div><div className="text-xs text-gray-500">{label}</div></div>)}</div>}
         </div>
       </div>
-    </DashboardLayout>
+      <nav aria-label="Fleet pages" className="flex gap-4 mt-4">
+        {onPrevious && <button type="button" className="btn-primary" onClick={onPrevious}>Previous</button>}
+        {nextCursor && <button type="button" className="btn-primary" onClick={() => onNext(nextCursor)}>Next</button>}
+      </nav>
+    </section>
   );
 }

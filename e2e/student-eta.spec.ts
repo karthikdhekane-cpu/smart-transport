@@ -1,95 +1,71 @@
-import { test, expect } from './fixtures';
+import { test, expect, preparePortalPage } from './fixtures';
 
-test.describe('Student ETA Page', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/student/eta');
-  });
+test('Student ETA shows the actual configured route and does not invent predictions', async ({ page }) => {
+  await page.goto('/student/eta');
+  await expect(page.getByRole('heading', { name:'AI ETA Engine ⏱️' })).toBeVisible();
+  await expect(page.getByText('Bus: Synthetic bus · Synthetic route', { exact:true })).toBeVisible();
+  await expect(page.getByLabel('Select a route stop')).toBeVisible();
+  await page.getByLabel('Select a route stop').selectOption('regression-stop-one');
+  await expect(page.getByTestId('eta-value')).toHaveText('ETA unavailable');
+  await expect(page.getByText('No verified active trip', { exact:true })).toBeVisible();
+  await expect(page.getByText('Synthetic stop one · Starts with trip', { exact:true })).toBeVisible();
+  await expect(page.getByText('Change to Route B', { exact:true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name:'📊 Historical ETA Accuracy' })).toBeVisible();
+  await expect(page.getByText('Historical ETA accuracy unavailable without verified arrival records.')).toBeVisible();
+});
 
-  test('should display ETA information', async ({ page }) => {
-    // Wait for page to load
-    await page.waitForLoadState('networkidle');
+test('Parent tracking provides only linked student route estimates and no student preferences', async ({ page }) => {
+  await page.goto('/parent/tracking');
+  const eta = page.getByRole('region', { name:'Live arrival estimate' });
+  await expect(eta.getByText('Bus: Synthetic bus · Synthetic route', { exact:true })).toBeVisible();
+  await expect(eta.getByTestId('eta-value')).toHaveText('ETA unavailable');
+  await page.getByLabel('Linked student').selectOption('regression-student-two');
+  await expect(eta.getByText('No route assigned to this bus', { exact:true })).toBeVisible();
+  await expect(eta.getByRole('button', { name:'Save reminder' })).toHaveCount(0);
+});
 
-    // Check for ETA display
-    const etaDisplay = page.locator('text=/Estimated Time of Arrival/i');
-    await expect(etaDisplay).toBeVisible();
-
-    // Check for AI ETA Engine heading
-    const heading = page.locator('h1:has-text("AI ETA Engine")');
-    await expect(heading).toBeVisible();
-  });
-
-  test('should display traffic conditions', async ({ page }) => {
-    await page.waitForLoadState('networkidle');
-
-    // Check for Traffic Conditions section
-    const trafficSection = page.locator('text=/Traffic Conditions/i');
-    await expect(trafficSection).toBeVisible();
-  });
-
-  test('should display AI Prediction Factors', async ({ page }) => {
-    await page.waitForLoadState('networkidle');
-
-    // Check for AI Prediction Factors section
-    const aiFactors = page.locator('text=/AI Prediction Factors/i');
-    await expect(aiFactors).toBeVisible();
-
-    // Check for specific factors
-    await expect(page.locator('text=/Current Traffic/i')).toBeVisible();
-    await expect(page.locator('text=/Bus Speed/i')).toBeVisible();
-    await expect(page.locator('text=/Distance/i')).toBeVisible();
-  });
-
-  test('should display Smart Wake-Up Alarm controls', async ({ page }) => {
-    await page.waitForLoadState('networkidle');
-
-    // Check for Smart Wake-Up Alarm section
-    const alarmSection = page.locator('text=/Smart Wake-Up Alarm/i');
-    await expect(alarmSection).toBeVisible();
-
-    // Check for alarm buttons (use first() to avoid strict mode)
-    const fiveMinBtn = page.locator('button:has-text("5 min before")').first();
-    const tenMinBtn = page.locator('button:has-text("10 min before")').first();
-    const fifteenMinBtn = page.locator('button:has-text("15 min before")').first();
-
-    await expect(fiveMinBtn).toBeVisible();
-    await expect(tenMinBtn).toBeVisible();
-    await expect(fifteenMinBtn).toBeVisible();
-  });
-
-  test('should set alarm and display confirmation', async ({ page }) => {
-    await page.waitForLoadState('networkidle');
-
-    // Click 5 min before button (use first() to avoid strict mode)
-    const fiveMinBtn = page.locator('button:has-text("5 min before")').first();
-    await fiveMinBtn.click();
-
-    // Check for alarm confirmation
-    const alarmConfirmation = page.locator('text=/Alarm Set!/i');
-    await expect(alarmConfirmation).toBeVisible();
-
-    // Check for confirmation message
-    await expect(page.locator('text=/You\'ll be notified 5 minutes before/i')).toBeVisible();
-  });
-
-  test('should display Route Change Test controls', async ({ page }) => {
-    await page.waitForLoadState('networkidle');
-
-    // Check for Route Change Test section
-    const routeChangeSection = page.locator('text=/Route Change Test/i');
-    await expect(routeChangeSection).toBeVisible();
-
-    // Check for route change buttons
-    await expect(page.locator('button:has-text("Change to Route B")')).toBeVisible();
-    await expect(page.locator('button:has-text("Change to Route C")')).toBeVisible();
-    await expect(page.locator('button:has-text("Change to Route D")')).toBeVisible();
-    await expect(page.locator('button:has-text("Back to Route A")')).toBeVisible();
-  });
-
-  test('should display Historical ETA Accuracy', async ({ page }) => {
-    await page.waitForLoadState('networkidle');
-
-    // Check for Historical ETA Accuracy section
-    const historicalSection = page.locator('text=/Historical ETA Accuracy/i');
-    await expect(historicalSection).toBeVisible();
-  });
+test('Fresh real GPS fixes produce a live approach estimate, then trip completion clears it', async ({ browser, page }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ baseURL:'http://127.0.0.1:3137', serviceWorkers:'block' });
+  let started = false;
+  try {
+    const student = await context.newPage();
+    await preparePortalPage(student);
+    await student.goto('/student/eta');
+    await student.getByLabel('Select a route stop').selectOption('regression-stop-one');
+    await page.context().grantPermissions(['geolocation']);
+    await page.goto('/driver/trip');
+    const start = page.waitForResponse(r => r.url().endsWith('/api/trips') && r.request().method() === 'POST');
+    await page.getByRole('button',{name:/Start Trip/}).click();
+    expect((await start).status()).toBe(201);
+    started = true;
+    await page.context().setGeolocation({latitude:12.9677, longitude:77.59, accuracy:3});
+    const upload = () => page.waitForResponse(r => r.url().endsWith('/api/gps') && r.request().method() === 'POST');
+    const first = upload();
+    await page.getByRole('button',{name:'Share location'}).click();
+    expect((await first).status()).toBe(200);
+    await student.bringToFront();
+    await expect(student.getByText('Rough estimate uses an assumed 25 km/h until reliable motion is measured',{exact:true})).toBeVisible({timeout:15_000});
+    await page.bringToFront();
+    const second = upload();
+    await page.context().setGeolocation({latitude:12.968, longitude:77.59, accuracy:3});
+    expect((await second).status()).toBe(200);
+    await student.bringToFront();
+    await expect(student.getByTestId('eta-value')).toHaveText(/About [0-9]+ min/,{timeout:15_000});
+    await expect(student.getByText(/Measured bus speed:/)).toBeVisible();
+    await expect(student.getByText(/Synthetic stop two · ETA/)).toBeVisible();
+    await page.bringToFront();
+    const completion = page.waitForResponse(r => /\/api\/trips\//.test(new URL(r.url()).pathname) && r.request().method() === 'PUT');
+    await page.getByRole('button',{name:/End Trip/}).click();
+    expect((await completion).status()).toBe(200);
+    started = false;
+    await student.bringToFront();
+    await expect(student.getByTestId('eta-value')).toHaveText('ETA unavailable',{timeout:20_000});
+  } finally {
+    if (started) {
+      await page.bringToFront().catch(() => {});
+      await page.getByRole('button',{name:/End Trip/}).click({timeout:3000}).catch(() => {});
+    }
+    await context.close();
+  }
 });

@@ -1,8 +1,8 @@
-import { validateEntityFields, requireStudentBus } from '../../entity-validation';
+import { validateEntityFields } from '../../entity-validation';
 // Student API - Single student operations
 
 import { NextRequest, NextResponse } from 'next/server';
-import { apiFailure, assignedBusIds, authorizeRequest, linkedStudentIds, readApiBody, requireId } from '@/lib/api-auth';
+import { ApiRequestError, apiFailure, assignedBusIds, authorizeRequest, linkedStudentIds, readApiBody, requireId } from '@/lib/api-auth';
 import { StudentRepository } from '@/features/backend/repositories/StudentRepository';
 
 const repository = new StudentRepository();
@@ -52,28 +52,17 @@ export async function PUT(
     const authorization = await authorizeRequest(request, ['admin']);
     if (!authorization.ok) return authorization.response;
     const studentId = requireId((await params).id);
-    const body = await readApiBody(request, ['rollNo', 'busId']);
+    const body = await readApiBody(request, ['rollNo', 'busId', 'pickupRouteId', 'pickupStopId']);
     validateEntityFields(body);
-    const { rollNo, busId } = body;
+    const { rollNo, busId, pickupStopId, pickupRouteId } = body;
+    if(pickupStopId !== undefined && pickupStopId !== null){requireId(pickupStopId);requireId(pickupRouteId);}
+    else if(pickupRouteId != null)throw new ApiRequestError(400,'Pickup route requires a stop');
 
-    const existingStudent = await repository.getById(studentId);
-    
-    if (!existingStudent) {
-      return NextResponse.json(
-        { error: 'Student not found' },
-        { status: 404 }
-      );
-    }
-
-    await requireStudentBus(busId);
-    const student = await repository.update(studentId, {
-      rollNo: rollNo || existingStudent.rollNo,
-      busId: busId !== undefined ? busId : existingStudent.busId,
-    });
+    const student = await repository.updateAssignment(studentId, { rollNo, busId, pickupStopId, pickupRouteId });
 
     if (!student) {
       return NextResponse.json(
-        { error: 'Failed to update student' },
+        { error: 'Student not found' },
         { status: 404 }
       );
     }

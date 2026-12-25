@@ -1,26 +1,14 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { busApi } from '@/lib/api-client';
 import { driverApi } from '@/lib/api-client';
 import { routeApi } from '@/lib/api-client';
-import { tripApi } from '@/lib/api-client';
-import AdminSOSAlert from '@/components/sos/AdminSOSAlert';
+import { tripApi, apiRequest } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth-context';
+import { adminNav } from '@/components/admin/operations';
 
-const navItems = [
-  { href:'/admin',           icon:'🏠', label:'Dashboard' },
-  { href:'/admin/fleet',     icon:'🚌', label:'Fleet Monitor' },
-  { href:'/admin/analytics', icon:'📊', label:'Analytics' },
-  { href:'/admin/drivers',   icon:'👨‍✈️', label:'Drivers' },
-  { href:'/admin/students',  icon:'🎓', label:'Students' },
-  { href:'/admin/alerts',    icon:'🚨', label:'Alerts' },
-  { href:'/admin/routes',    icon:'🗺️', label:'Routes' },
-  { href:'/admin/maintenance', icon:'🔧', label:'Maintenance' },
-  { href:'/admin/activity-logs', icon:'📋', label:'Activity Logs' },
-  { href:'/admin/broadcast', icon:'📢', label:'Broadcast' },
-  { href:'/admin/occupancy', icon:'👥', label:'Occupancy' },
-  { href:'/admin/trips',     icon:'📅', label:'Trips' },
-];
+
 
 const statusColors: Record<string, string> = {
   scheduled: 'bg-blue-500/20 text-blue-400',
@@ -30,42 +18,80 @@ const statusColors: Record<string, string> = {
 };
 
 export default function TripsPage() {
+  const {currentUser} = useAuth();
   const [trips, setTrips] = useState<any[]>([]);
   const [buses, setBuses] = useState<any[]>([]);
   const [drivers, setDrivers] = useState<any[]>([]);
   const [routes, setRoutes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [syncError,setSyncError]=useState('');
+  const mutations=useRef(0), revision=useRef(0);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedTrip, setSelectedTrip] = useState<any>(null);
   const [form, setForm] = useState({
     busId: '',
-    driverId: '',
-    routeId: '',
     status: 'scheduled',
   });
+  const [assignmentLoading,setAssignmentLoading]=useState(false);
+  const [assignmentError,setAssignmentError]=useState('');
+  const [creating,setCreating]=useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    if (!currentUser?.uid) return;
+    let disposed=false;let timer:ReturnType<typeof setTimeout>;let controller:AbortController|undefined;
+    const refreshTrips=async()=>{
+      if(disposed)return;
+      try{
+        if(!document.hidden&&!mutations.current){
+          const before=revision.current;
+          controller=new AbortController();
+          const result=await apiRequest<{trips:any[]}>('/api/trips',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)])});
+          if(!disposed&&!mutations.current&&revision.current===before){
+            const next=result.trips??[];setTrips(next);setSyncError('');
+            setSelectedTrip((old:any)=>old?next.find(t=>t.id===old.id)??null:null);
+          }
+        }
+      }catch{if(!disposed)setSyncError('Trip list synchronization unavailable. Retrying…');}
+      finally{if(!disposed)timer=setTimeout(refreshTrips,5000);}
+    };
     const loadData = async () => {
       try {
         const [tripsRes, busesRes, driversRes, routesRes] = await Promise.all([
-          tripApi.getAll(),
-          busApi.getAll(),
-          driverApi.getAll(),
-          routeApi.getAll(),
+          tripApi.getAll(), busApi.getAll(), driverApi.getAll(), routeApi.getAll(),
         ]);
+        if(disposed)return;
         setTrips(tripsRes.trips || []);
         setBuses(busesRes.buses || []);
         setDrivers(driversRes.drivers || []);
-        setRoutes(routesRes.routes || []);
-      } catch (error) {
-        console.error('Failed to load data:', error);
+        setRoutes(routesRes.routes || []);setSyncError('');
+      } catch {
+        if(!disposed)setSyncError('Trip list synchronization unavailable. Retrying…');
       } finally {
-        setLoading(false);
+        if(!disposed){setLoading(false);timer=setTimeout(refreshTrips,5000);}
       }
     };
-    loadData();
-  }, []);
+    void loadData();
+    return()=>{disposed=true;clearTimeout(timer);controller?.abort();};
+  }, [currentUser?.uid]);
+
+  useEffect(()=>{
+    if(!showCreateModal||!currentUser?.uid)return;
+    let disposed=false;setAssignmentLoading(true);setAssignmentError('');
+    void Promise.all([busApi.getAll(),driverApi.getAll(),routeApi.getAll()]).then(([b,d,r])=>{
+      if(!disposed){setBuses(b.buses??[]);setDrivers(d.drivers??[]);setRoutes(r.routes??[]);}
+    }).catch(()=>{if(!disposed)setAssignmentError('Cannot verify current assignments. Close and reopen the form to retry.');})
+    .finally(()=>{if(!disposed)setAssignmentLoading(false);});
+    return()=>{disposed=true;};
+  },[showCreateModal,currentUser?.uid]);
+
+  const selectedBus=buses.find(b=>b.id===form.busId);
+  const assignedDrivers=selectedBus&&selectedBus.driverId?drivers.filter(d=>d.id===selectedBus.driverId&&d.busId===selectedBus.id&&typeof d.userId==='string'&&d.userId):[];
+  const assignedRoutes=selectedBus&&selectedBus.routeId?routes.filter(r=>r.id===selectedBus.routeId&&r.busId===selectedBus.id):[];
+  const assignedDriver=assignedDrivers.length===1?assignedDrivers[0]:null;
+  const assignedRoute=assignedRoutes.length===1?assignedRoutes[0]:null;
+  const activeConflict=form.status==='active'&&trips.some(t=>t.status==='active'&&(t.busId===form.busId||t.driverId===assignedDriver?.userId));
+  const canCreate=!!selectedBus&&!!assignedDriver&&!!assignedRoute&&!assignmentLoading&&!assignmentError&&!activeConflict&&!creating;
 
   const getDriverName = (driverId: string) => {
     const driver = drivers.find(d => d.userId === driverId);
@@ -82,54 +108,22 @@ export default function TripsPage() {
     return route?.name || routeId;
   };
 
-  const validateForm = () => {
-    const newErrors: Record<string, string> = {};
-    if (!form.busId) newErrors.busId = 'Select a bus';
-    if (!form.driverId) newErrors.driverId = 'Select a driver';
-    if (!form.routeId) newErrors.routeId = 'Select a route';
-    
-    // Check if bus and driver are assigned to each other
-    const bus = buses.find(b => b.id === form.busId);
-    const driver = drivers.find(d => d.userId === form.driverId);
-    if (bus && driver && bus.id !== driver.busId) {
-      newErrors.driverId = `Driver is not assigned to bus ${getBusNumber(form.busId)}`;
-    }
-
-    // Check for active trip conflict
-    const activeTrip = trips.find(t => t.busId === form.busId && t.status === 'active');
-    if (activeTrip && form.status === 'active') {
-      newErrors.status = 'Bus already has an active trip';
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
   const handleCreateTrip = async () => {
-    if (!validateForm()) return;
-
+    if(!canCreate||!assignedDriver||!assignedRoute||mutations.current)return;
+    mutations.current++;revision.current++;setCreating(true);setErrors({});
     try {
-      const tripData: any = {
-        busId: form.busId,
-        driverId: form.driverId,
-        routeId: form.routeId,
-        status: form.status,
-      };
-      if (form.status === 'active') {
-        tripData.startTime = Date.now();
-      }
-      const data = await tripApi.create(tripData);
-      setTrips(prev => [...prev, data.trip]);
-      setShowCreateModal(false);
-      setForm({ busId: '', driverId: '', routeId: '', status: 'scheduled' });
-      setErrors({});
-    } catch (error: any) {
-      console.error('Failed to create trip:', error);
-      alert(error.message || 'Failed to create trip');
-    }
+      const data=await tripApi.create({
+        busId:form.busId,driverId:assignedDriver.userId,routeId:assignedRoute.id,status:form.status,
+      });
+      setTrips(prev=>[...prev,data.trip]);
+      setShowCreateModal(false);setForm({busId:'',status:'scheduled'});
+    }catch(error:any){
+      setErrors({submit:error instanceof Error?error.message:'Failed to create trip. Check the bus assignment.'});
+    }finally{mutations.current--;revision.current++;setCreating(false);}
   };
 
   const handleUpdateTrip = async (tripId: string, updates: any) => {
+    mutations.current++;revision.current++;
     try {
       const data = await tripApi.update(tripId, updates);
       setTrips(prev => prev.map(t => t.id === tripId ? data.trip : t));
@@ -139,11 +133,12 @@ export default function TripsPage() {
     } catch (error: any) {
       console.error('Failed to update trip:', error);
       alert(error.message || 'Failed to update trip');
-    }
+    }finally{mutations.current--;revision.current++;}
   };
 
   const handleDeleteTrip = async (tripId: string) => {
     if (!window.confirm('Are you sure you want to delete this trip?')) return;
+    mutations.current++;revision.current++;
     try {
       await tripApi.delete(tripId);
       setTrips(prev => prev.filter(t => t.id !== tripId));
@@ -153,7 +148,7 @@ export default function TripsPage() {
     } catch (error: any) {
       console.error('Failed to delete trip:', error);
       alert(error.message || 'Failed to delete trip');
-    }
+    }finally{mutations.current--;revision.current++;}
   };
 
   const formatTime = (timestamp: number) => {
@@ -166,22 +161,23 @@ export default function TripsPage() {
   };
 
   return (
-    <DashboardLayout role="admin" navItems={navItems} userName="Admin">
-      <AdminSOSAlert />
+    <DashboardLayout role="admin" navItems={adminNav} userName="Admin">
+
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-black">Trip Management 📅</h1>
-            <p className="text-gray-400 text-sm mt-1">Manage scheduled trips and driver assignments</p>
+            <p className="text-gray-400 text-sm mt-1">Manage trip records using existing bus assignments</p>
           </div>
           <button
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => {setAssignmentLoading(true);setErrors({});setShowCreateModal(true);}}
             className="bg-[#00C853] hover:bg-[#009624] text-black font-bold px-5 py-2.5 rounded-xl text-sm transition-all"
           >
             + Schedule Trip
           </button>
         </div>
 
+        {syncError&&<p role="status" className="text-sm text-gray-500">{syncError}</p>}
         {/* Stats */}
         <div className="grid grid-cols-4 gap-4">
           {[
@@ -209,7 +205,7 @@ export default function TripsPage() {
           ) : trips.length === 0 ? (
             <div className="text-center py-12">
               <div className="text-5xl mb-4">📅</div>
-              <p className="text-gray-400">No trips scheduled</p>
+              <p className="text-gray-400">{syncError?'Trip list unavailable':'No trips scheduled'}</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -268,7 +264,7 @@ export default function TripsPage() {
 
         {/* Create Trip Modal */}
         {showCreateModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div role="dialog" aria-label="Schedule Trip" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
             <div className="relative w-full max-w-lg glass rounded-2xl p-6 shadow-2xl">
               <div className="flex items-center justify-between mb-6">
                 <h2 className="text-xl font-black text-white">Schedule New Trip 🚌</h2>
@@ -283,79 +279,49 @@ export default function TripsPage() {
               <div className="space-y-4">
                 {/* Bus Selection */}
                 <div>
-                  <label className="block text-xs text-gray-400 mb-1.5">Bus</label>
-                  <select
+                  <label htmlFor="trip-bus" className="block text-xs text-gray-400 mb-1.5">Bus</label>
+                  <select id="trip-bus" disabled={assignmentLoading||creating}
                     value={form.busId}
                     onChange={e => {
                       setForm(prev => ({ ...prev, busId: e.target.value }));
-                      if (errors.busId) setErrors(prev => ({ ...prev, busId: '' }));
+                      setErrors({});
                     }}
                     className="w-full glass rounded-xl px-4 py-2.5 text-white focus:outline-none text-sm"
                   >
                     <option value="">Select Bus</option>
                     {buses.map(bus => (
-                      <option key={bus.id} value={bus.id}>{bus.number} ({bus.id})</option>
+                      <option key={bus.id} value={bus.id}>{bus.number}</option>
                     ))}
                   </select>
                   {errors.busId && <p className="text-red-400 text-xs mt-1">{errors.busId}</p>}
                 </div>
 
-                {/* Driver Selection */}
-                <div>
-                  <label className="block text-xs text-gray-400 mb-1.5">Driver</label>
-                  <select
-                    value={form.driverId}
-                    onChange={e => {
-                      setForm(prev => ({ ...prev, driverId: e.target.value }));
-                      if (errors.driverId) setErrors(prev => ({ ...prev, driverId: '' }));
-                    }}
-                    className="w-full glass rounded-xl px-4 py-2.5 text-white focus:outline-none text-sm"
-                  >
-                    <option value="">Select Driver</option>
-                    {drivers.map(driver => (
-                      <option key={driver.userId} value={driver.userId}>{driver.name}</option>
-                    ))}
-                  </select>
-                  {errors.driverId && <p className="text-red-400 text-xs mt-1">{errors.driverId}</p>}
+                <div className="glass rounded-xl px-4 py-3 space-y-2 text-sm" aria-label="Assigned driver and route">
+                  <p className="text-xs text-gray-400">Inherited from Bus Assignment</p>
+                  <div className="flex justify-between gap-2"><span className="text-gray-400">Driver</span><strong>{assignedDriver?.name|| (assignedDriver?'Assigned driver (name not recorded)':'Not assigned')}</strong></div>
+                  <div className="flex justify-between gap-2"><span className="text-gray-400">Route</span><strong>{assignedRoute?.name|| (assignedRoute?'Assigned route (name not recorded)':'Not assigned')}</strong></div>
+                  {assignmentLoading?<p role="status" className="text-xs text-gray-400">Checking bus assignments…</p>:assignmentError?<p role="alert" className="text-xs text-red-400">{assignmentError}</p>:selectedBus&&(!assignedDriver||!assignedRoute)?<p role="alert" className="text-xs text-amber-400">Complete the bus's driver and route assignments under Bus Assignment before creating a trip.</p>:null}
                 </div>
-
-                {/* Route Selection */}
-                <div>
-                  <label className="block text-xs text-gray-400 mb-1.5">Route</label>
-                  <select
-                    value={form.routeId}
-                    onChange={e => {
-                      setForm(prev => ({ ...prev, routeId: e.target.value }));
-                      if (errors.routeId) setErrors(prev => ({ ...prev, routeId: '' }));
-                    }}
-                    className="w-full glass rounded-xl px-4 py-2.5 text-white focus:outline-none text-sm"
-                  >
-                    <option value="">Select Route</option>
-                    {routes.map(route => (
-                      <option key={route.id} value={route.id}>{route.name}</option>
-                    ))}
-                  </select>
-                  {errors.routeId && <p className="text-red-400 text-xs mt-1">{errors.routeId}</p>}
-                </div>
-
                 {/* Status Selection */}
                 <div>
-                  <label className="block text-xs text-gray-400 mb-1.5">Initial Status</label>
-                  <select
+                  <label htmlFor="trip-initial-status" className="block text-xs text-gray-400 mb-1.5">Initial Status</label>
+                  <select id="trip-initial-status" disabled={creating}
                     value={form.status}
                     onChange={e => {
                       setForm(prev => ({ ...prev, status: e.target.value }));
-                      if (errors.status) setErrors(prev => ({ ...prev, status: '' }));
+                      setErrors({});
                     }}
                     className="w-full glass rounded-xl px-4 py-2.5 text-white focus:outline-none text-sm"
                   >
                     <option value="scheduled">Scheduled</option>
                     <option value="active">Active (Start Immediately)</option>
                   </select>
-                  {errors.status && <p className="text-red-400 text-xs mt-1">{errors.status}</p>}
+                  {activeConflict && <p role="alert" className="text-red-400 text-xs mt-1">Bus or assigned driver already has an active trip.</p>}
+                  <p className="text-xs text-gray-500 mt-1">Scheduled creates a pending trip record. Weekly operating windows are managed separately; no automatic start.</p>
                 </div>
               </div>
 
+              {errors.submit&&<p role="alert" className="text-red-400 text-xs mt-2">{errors.submit}</p>}
               <div className="flex gap-3 mt-6">
                 <button
                   onClick={() => setShowCreateModal(false)}
@@ -365,7 +331,7 @@ export default function TripsPage() {
                 </button>
                 <button
                   onClick={handleCreateTrip}
-                  disabled={!form.busId || !form.driverId || !form.routeId}
+                  disabled={!canCreate}
                   className="flex-1 bg-[#00C853] hover:bg-[#009624] text-black px-4 py-2.5 rounded-xl text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Create Trip

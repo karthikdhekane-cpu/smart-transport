@@ -79,7 +79,7 @@ before(async () => {
     'students/sb': { userId: ids.b, busId: 'bb', name: 'B', rollNo: 'B' },
     'parents/pa': { userId: ids.pa, studentIds: ['sa'] },
     'parents/pb': { userId: ids.pb, studentIds: ['sb'] },
-    'routes/ra': { busId: 'ba', name: 'A', stops: [] },
+    'routes/ra': { busId: 'ba', name: 'A', stops: [{id:'synthetic-stop', name:'Synthetic stop', lat:15.36, lng:75.12, order:1, scheduledTime:'08:00'}] },
     'routes/rb': { busId: 'bb', name: 'B', stops: [] },
     'trips/tb': { driverId: ids.db, busId: 'bb', routeId: 'rb', status: 'active' },
     'trips/deletable': { status: 'scheduled' },
@@ -126,7 +126,14 @@ if (!smoke) {
     ['/api/trips/tb', 'GET'], ['/api/trips/tb', 'PUT'], ['/api/trips/tb', 'DELETE'],
     ['/api/assignments/bus', 'POST'], ['/api/assignments/bus', 'DELETE'],
     ['/api/assignments/driver', 'POST'], ['/api/assignments/driver', 'DELETE'],
-    ['/api/attendance', 'GET'], ['/api/attendance', 'POST'],
+    ['/api/attendance', 'GET'], ['/api/attendance', 'POST'], ['/api/gps', 'GET'], ['/api/gps', 'POST'], ['/api/journey', 'GET'],
+    ['/api/eta', 'GET'], ['/api/eta', 'PUT'], ['/api/eta', 'DELETE'],
+    ['/api/notifications', 'GET'], ['/api/notifications', 'PUT'],
+    ['/api/lost-found', 'GET'], ['/api/lost-found', 'POST'], ['/api/lost-found', 'PUT'],
+    ['/api/safety/incidents', 'GET'], ['/api/safety/incidents', 'POST'], ['/api/safety/incidents', 'PUT'], ['/api/safety/incidents', 'PATCH'],
+    ['/api/admin/summary', 'GET'], ['/api/admin/operations', 'GET'], ['/api/admin/operations', 'POST'], ['/api/admin/broadcast','GET'], ['/api/admin/broadcast','POST'],
+    ['/api/admin/weather','GET'], ['/api/driver/operations', 'GET'], ['/api/driver/operations','PUT',{status:'idle'}], ['/api/chat','GET'], ['/api/chat','POST'],
+
   ];
   for (const [path, method, body, status] of handlers) {
     test(method + ' ' + path + ' rejects unauthenticated traffic', () =>
@@ -139,6 +146,52 @@ if (!smoke) {
         verification ? { token: accounts.missing.token } : undefined, 403);
     }
   });
+  test('journey projections reject unauthorized scope and omit unrelated records', async () => {
+    const student = await expectStatus('GET', '/api/journey', 'a', undefined, 200);
+    assert.equal(student.buses[0].busId, 'ba');
+    assert.equal(student.students.length, 1);
+    assert.equal(student.buses[0].attendance, undefined);
+    assert.equal(student.viewerName, 'Synthetic a');
+    await db.doc('users/' + ids.a).update({ name: 'Updated synthetic profile' });
+    assert.equal((await expectStatus('GET', '/api/journey', 'a', undefined, 200)).viewerName, 'Updated synthetic profile');
+    await db.doc('users/' + ids.a).update({ name: 'Synthetic a' });
+
+    const parent = await expectStatus('GET', '/api/journey?studentId=sa', 'pa', undefined, 200);
+    assert.equal(parent.buses[0].busId, 'ba');
+    assert.equal(parent.buses[0].attendance, undefined);
+    await expectStatus('GET', '/api/journey?studentId=sb', 'pa', undefined, 403);
+    await expectStatus('GET', '/api/journey?after=ba', 'a', undefined, 403);
+    const driver = await expectStatus('GET', '/api/journey', 'da', undefined, 200);
+    assert.deepEqual(driver.buses.map(bus => bus.busId), ['ba']);
+    await expectStatus('GET', '/api/journey?studentId=sb', 'da', undefined, 403);
+    const admin = await expectStatus('GET', '/api/journey', 'admin', undefined, 200);
+    assert.ok(admin.buses.some(bus => bus.busId === 'bb'));
+    const mapRoute=admin.buses.find(bus=>bus.busId==='ba').mapRoute;
+    assert.equal(typeof mapRoute.name,'string');
+    assert.ok(mapRoute.stops.length);
+    assert.deepEqual(Object.keys(mapRoute.stops[0]).sort(),['lat','lng','name']);
+    assert.equal(student.buses[0].mapRoute,undefined);
+    assert.equal(parent.buses[0].mapRoute,undefined);
+    assert.equal(driver.buses[0].mapRoute,undefined);
+    const summary = await expectStatus('GET', '/api/admin/summary', 'admin', undefined, 200);
+    assert.deepEqual(summary, { buses: 3, students: 2, routes: 3, activeTrips: 1 });
+    for (const who of ['a','pa','da']) await expectStatus('GET', '/api/admin/summary', who, undefined, 403);
+    await expectStatus('GET', '/api/eta', 'admin', undefined, 403);
+    await expectStatus('GET', '/api/eta', 'da', undefined, 200);
+    await expectStatus('GET', '/api/eta?studentId=sa', 'da', undefined, 403);
+    await expectStatus('GET', '/api/eta?studentId=sb', 'pa', undefined, 403);
+    await expectStatus('GET', '/api/eta', 'a', undefined, 200);
+    await expectStatus('PUT', '/api/eta', 'a', {stopId:'unassigned-stop',minutes:5}, 403);
+
+
+    await expectStatus('PUT', '/api/students/sa', 'admin', { busId: 'bb' }, 409);
+    await expectStatus('PUT', '/api/students/sa', 'admin', { busId: 'free' }, 200);
+    assert.equal((await expectStatus('GET', '/api/journey', 'a', undefined, 200)).buses[0].busId, 'free');
+    assert.equal((await expectStatus('GET', '/api/journey', 'pa', undefined, 200)).buses[0].busId, 'free');
+    assert.equal((await expectStatus('GET', '/api/journey', 'da', undefined, 200)).buses[0].assignedCount, 0);
+    await expectStatus('PUT', '/api/students/sa', 'admin', { busId: 'ba' }, 200);
+
+  });
   test('malformed, expired and invalid tokens, forged headers, missing and conflicting profiles, disabled account', async () => {
     for (const header of ['Basic invalid', 'Bearer invalid', 'Bearer a.b.c']) {
       await expectStatus('GET', '/api/auth/me', null, undefined, 401, { headers: { Authorization: header } });
@@ -149,7 +202,7 @@ if (!smoke) {
     await expectStatus('GET', '/api/auth/me', 'expired', undefined, 401);
     await expectStatus('GET', '/api/auth/me', 'revoked', undefined, 401);
     const portalForgery = await request('GET', '/admin', null, undefined, {
-      headers: { Cookie: 'auth_token=invalid', 'x-role': 'admin', 'x-user-id': ids.admin },
+      headers: { Cookie: 'campbus_portal_session=invalid', 'x-role': 'admin', 'x-user-id': ids.admin },
     });
     assert.equal(portalForgery.status, 307);
     assert.equal(new URL(portalForgery.headers.get('location'), origin).pathname, '/login');
@@ -246,6 +299,48 @@ if (!smoke) {
     await expectStatus('DELETE', '/api/assignments/driver', 'admin', { busId: 'free' }, 200);
     assert.equal((await db.doc('buses/free').get()).get('driverId'), null);
   });
+  test('pickup stop is admin-only, scoped to reciprocal route, cleared by move or route unlink',async()=>{
+    await expectStatus('PUT','/api/students/sa','a',{pickupStopId:'synthetic-stop',pickupRouteId:'ra'},403);
+    await expectStatus('PUT','/api/students/sa','admin',{pickupStopId:'missing',pickupRouteId:'ra'},409);
+    await expectStatus('PUT','/api/students/sa','admin',{pickupStopId:'synthetic-stop',pickupRouteId:'rb'},409);
+    await expectStatus('PUT','/api/students/sa','admin',{pickupStopId:'synthetic-stop',pickupRouteId:'ra'},200);
+    assert.equal((await db.doc('students/sa').get()).get('pickupStopId'),'synthetic-stop');
+    assert.equal((await expectStatus('GET','/api/eta','a',undefined,200)).pickupStopId,'synthetic-stop');
+    assert.equal((await expectStatus('GET','/api/eta','pa',undefined,200)).pickupStopId,'synthetic-stop');
+    assert.equal((await expectStatus('GET','/api/eta','da',undefined,200)).pickupStopId,null);
+    await expectStatus('PUT','/api/students/sa','admin',{busId:'free'},200);
+    assert.equal((await db.doc('students/sa').get()).get('pickupStopId'),null);
+    await expectStatus('PUT','/api/students/sa','admin',{busId:'ba',pickupStopId:'synthetic-stop',pickupRouteId:'ra'},200);
+    await expectStatus('DELETE','/api/assignments/bus','admin',{busId:'ba',routeId:'ra'},200);
+    assert.equal((await db.doc('students/sa').get()).get('pickupStopId'),null);
+    await expectStatus('POST','/api/assignments/bus','admin',{busId:'ba',routeId:'ra'},200);
+    await expectStatus('PUT','/api/students/sa','admin',{pickupStopId:'synthetic-stop',pickupRouteId:'ra'},200);
+    await expectStatus('POST','/api/admin/operations','admin',{action:'save_route',id:'ra',name:'A',color:'#059669',stops:[{id:'new-stop',name:'New stop',lat:15.37,lng:75.13}]},200);
+    assert.equal((await db.doc('students/sa').get()).get('pickupStopId'),null);
+    await expectStatus('POST','/api/admin/operations','admin',{action:'save_route',id:'ra',name:'A',color:'#059669',stops:[{id:'synthetic-stop',name:'Synthetic stop',lat:15.36,lng:75.12,scheduledTime:'08:00'}]},200);
+  });
+  test('driver duty changes are own-assigned-bus scoped and never manufacture an active trip',async()=>{
+    const path='/api/driver/operations';
+    await expectStatus('PUT',path,'a',{status:'idle'},403);
+    await expectStatus('PUT',path,'admin',{availability:'available'},403);
+    await expectStatus('PUT',path,'da',{status:'driving'},409);
+    await expectStatus('PUT',path,'da',{status:'idle',driverId:'driver-b'},400);
+    await expectStatus('PUT',path,'da',{status:'break',availability:'available'},400);
+    let state=await expectStatus('PUT',path,'da',{status:'break'},200);
+    assert.equal(state.duty.status,'break');assert.equal(state.duty.availability,'unavailable');
+    await expectStatus('PUT',path,'da',{availability:'available'},409);
+    state=await expectStatus('PUT',path,'da',{status:'idle'},200);assert.equal(state.duty.status,'idle');
+    state=await expectStatus('PUT',path,'da',{availability:'available'},200);assert.equal(state.duty.availability,'available');
+    assert.equal((await expectStatus('GET',path,'da',undefined,200)).duty.availability,'available');
+    assert.equal((await db.doc('drivers/driver-b').get()).get('dutyStatus'),undefined);
+    assert.equal((await db.collection('trips').where('driverId','==',ids.da).where('status','==','active').get()).empty,true);
+  });
+  test('campus weather is admin-only and isolated mode does not query any external provider',async()=>{
+    await expectStatus('GET','/api/admin/weather','a',undefined,403);
+    await expectStatus('GET','/api/admin/weather','da',undefined,403);
+    await expectStatus('GET','/api/admin/weather?lat=1','admin',undefined,400);
+    await expectStatus('GET','/api/admin/weather','admin',undefined,503);
+  });
   let ownTrip;
   test('trip ownership and concurrent duplicate active trips', async () => {
     const body = { busId: 'ba', routeId: 'ra', driverId: ids.da, status: 'active' };
@@ -256,6 +351,13 @@ if (!smoke) {
     const results = await Promise.all([request('POST', '/api/trips', 'da', body), request('POST', '/api/trips', 'da', body)]);
     assert.deepEqual(results.map((item) => item.status).sort(), [201, 409]);
     ownTrip = (await results.find((item) => item.status === 201).json()).trip.id;
+    const driverDuty=await expectStatus('PUT','/api/driver/operations','da',{status:'driving'},200);
+    assert.equal(driverDuty.duty.status,'driving');assert.equal(driverDuty.duty.tripId,ownTrip);assert.equal(driverDuty.duty.availability,'unavailable');
+    await expectStatus('PUT','/api/driver/operations','da',{availability:'available'},409);
+    await expectStatus('PUT','/api/driver/operations','da',{status:'break'},200);
+    assert.equal((await db.doc('trips/'+ownTrip).get()).get('status'),'active');
+    await expectStatus('PUT','/api/driver/operations','da',{status:'driving'},200);
+    await expectStatus('PUT','/api/students/sa','admin',{pickupStopId:'synthetic-stop',pickupRouteId:'ra'},409);
     const allowed = await expectStatus('GET', '/api/trips', 'da', undefined, 200);
     assert.deepEqual(allowed.trips.map((trip) => trip.id), [ownTrip]);
     await expectStatus('GET', '/api/trips/' + ownTrip, 'da', undefined, 200);
@@ -271,8 +373,12 @@ if (!smoke) {
     await expectStatus('POST', path, 'da', { ...body, studentId: 'sb' }, 403);
     await expectStatus('POST', path, 'da', { ...body, method: 'fake' }, 400);
     await expectStatus('POST', path, 'da', { ...body, status: 'fake' }, 400);
-    await expectStatus('POST', path, 'da', { ...body, tripId: 'tb' }, 400);
+    await expectStatus('POST', path, 'da', { ...body, tripId: 'tb' }, 409);
     await expectStatus('POST', path, 'da', { ...body, driverId: ids.db, timestamp: 0 }, 400);
+    await expectStatus('POST', path, 'da', { ...body, stopId: 'invalid-stop' }, 400);
+    await expectStatus('POST', path, 'da', { ...body, stopId: 'synthetic-stop', stopName: 'Wrong name' }, 400);
+    await expectStatus('POST', path, 'da', { ...body, status: 'dropped_off' }, 409);
+
     await expectStatus('GET', path, 'a', undefined, 403);
     assert.equal((await db.collection('attendance').get()).size, before.size);
     const results = await Promise.all([request('POST', path, 'da', body), request('POST', path, 'da', body)]);
@@ -286,6 +392,157 @@ if (!smoke) {
     assert.equal((await db.collection('attendance').get()).size, before.size + 1);
     await expectStatus('PUT', '/api/trips/' + ownTrip, 'da', { status: 'completed', endTime: 1 }, 200);
     assert.ok((await db.doc('trips/' + ownTrip).get()).get('endTime') > 1);
+  });
+  test('live GPS accepts only valid fixes from the assigned driver and scopes student reads', async () => {
+    const path = '/api/gps';
+    const { trip } = await expectStatus('POST', '/api/trips', 'da',
+      { busId: 'ba', routeId: 'ra', driverId: ids.da, status: 'active' }, 201);
+    const fix = { tripId: trip.id, lat: 12.34567, lng: 76.54321, accuracy: 8, capturedAt: Date.now() };
+    await expectStatus('GET', path + '?tripId=' + trip.id, 'db', undefined, 403);
+    await expectStatus('POST', path, 'db', fix, 403);
+    await expectStatus('POST', path, 'a', fix, 403);
+    await expectStatus('GET', path + '?fleet=1', 'pa', undefined, 403);
+    await expectStatus('POST', path, 'admin', fix, 403);
+    for (const patch of [{ lat: 91 }, { lng: '12' }, { accuracy: -1 }, { capturedAt: 1.5 }, { busId: 'bb' }]) {
+      await expectStatus('POST', path, 'da', { ...fix, ...patch }, 400);
+    }
+    for (const [capturedAt,code] of [[Date.now()-60_000,'GPS_STALE_FIX'],[Date.now()+60_000,'GPS_FUTURE_FIX'],[trip.startTime-1,'GPS_PRE_TRIP_FIX']]) {
+      const error=await expectStatus('POST',path,'da',{...fix,capturedAt},422);
+      assert.equal(error.code,code);
+    }
+    const ref = db.doc('gpsLocations/latest-ba');
+    assert.equal((await ref.get()).exists, false);
+    const diagnostic=await expectStatus('GET',path+'?tripId='+trip.id,'da',undefined,200);
+    assert.equal(diagnostic.active,true);assert.equal(diagnostic.tripStartedAt,trip.startTime);assert.ok(Math.abs(diagnostic.serverNow-Date.now())<5000);
+    const unauthorizedDiagnostic=await expectStatus('GET',path+'?tripId='+trip.id,'db',undefined,403);
+    assert.equal(unauthorizedDiagnostic.serverNow,undefined);assert.equal(unauthorizedDiagnostic.tripStartedAt,undefined);
+    await expectStatus('POST', path, 'da', fix, 200);
+    const saved = (await ref.get()).data();
+    assert.equal(saved.busId, 'ba');
+    assert.equal(saved.tripId, trip.id);
+    assert.equal(saved.source, 'driver-browser');
+    assert.equal(saved.lat, fix.lat);
+    assert.equal(saved.capturedAt, fix.capturedAt);
+    const result = await expectStatus('GET', path + '?busId=bb', 'a', undefined, 200);
+    assert.ok(result.location.validForMs > 0 && result.location.validForMs <= 20_000);
+    delete result.location.validForMs;
+    assert.deepEqual(result, { busId: 'ba', location: {
+      lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy, capturedAt: fix.capturedAt, receivedAt: saved.timestamp,
+    } });
+    const student = db.doc('students/sa');
+    const bus = db.doc('buses/ba');
+    try {
+      await student.update({ busId: 'bb' });
+      assert.deepEqual(await expectStatus('GET', path, 'a', undefined, 200), { busId: 'bb', location: null });
+      await student.update({ busId: 'ba' });
+      await bus.update({ driverId: null });
+      await expectStatus('POST', path, 'da', fix, 403);
+      assert.deepEqual(await expectStatus('GET', path, 'a', undefined, 200), { busId: 'ba', location: null });
+    } finally {
+      await student.update({ busId: 'ba' });
+      await bus.update({ driverId: 'driver-a' });
+    }
+    await expectStatus('POST', path, 'da', fix, 422);
+    assert.deepEqual((await ref.get()).data(), saved);
+    const now=Date.now();
+    await ref.update({lat:fix.lat+0.0004,capturedAt:now,timestamp:now,previousFix:{lat:fix.lat,lng:fix.lng,accuracy:3,capturedAt:now-5000,timestamp:now-5000}});
+    const actual=await expectStatus('GET','/api/eta','da',undefined,200);
+    assert.equal(actual.location.lat,fix.lat+0.0004);
+    assert.equal(actual.location.headingDeg,0);
+    const studentHeading=await expectStatus('GET','/api/eta','a',undefined,200);
+    const parentHeading=await expectStatus('GET','/api/eta','pa',undefined,200);
+    assert.equal(studentHeading.location.headingDeg,0);assert.equal(parentHeading.location.headingDeg,0);
+    await ref.update({ capturedAt: Date.now() - 30_000, timestamp: Date.now() - 30_000 });
+    assert.deepEqual(await expectStatus('GET', path, 'a', undefined, 200),
+      { busId: 'ba', location: null, stale: true });
+    await ref.set(saved);
+    await expectStatus('PUT', '/api/trips/' + trip.id, 'da', { status: 'completed' }, 200);
+    await expectStatus('POST', path, 'da', fix, 409);
+    assert.deepEqual(await expectStatus('GET', path, 'a', undefined, 200), { busId: 'ba', location: null });
+  });
+  test('Parent GPS is scoped to current linked students and bus assignments', async () => {
+    const url = '/api/gps';
+    const parentRef = db.doc('parents/pa');
+    const studentRef = db.doc('students/sa');
+    const { trip } = await expectStatus('POST', '/api/trips', 'da',
+      { busId: 'ba', routeId: 'ra', driverId: ids.da, status: 'active' }, 201);
+    const fix = { tripId: trip.id, lat: 1.23, lng: 2.34, accuracy: 5, capturedAt: Date.now() };
+    try {
+      await expectStatus('POST', url, 'da', fix, 200);
+      await expectStatus('POST', url, 'da', { ...fix, capturedAt: fix.capturedAt + 1 }, 429);
+      const response = await request('GET', url + '?studentId=sa', 'pa');
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'private, no-store');
+      const data = await response.json();
+      assert.deepEqual(data.students, [{ id: 'sa', name: 'A' }]);
+      assert.equal(data.bus.busId, 'ba');
+      assert.equal(data.bus.location.lat, fix.lat);
+      await expectStatus('GET', url + '?studentId=sb', 'pa', undefined, 403);
+      await expectStatus('GET', url + '?studentId=sa&busId=bb', 'pa', undefined, 400);
+      await expectStatus('GET', url + '?studentId=sa&studentId=sb', 'pa', undefined, 400);
+      await expectStatus('GET', url + '?studentId=sa', 'pb', undefined, 403);
+      await parentRef.update({ studentIds: ['sa', 'sb'] });
+      const second = await expectStatus('GET', url + '?studentId=sb', 'pa', undefined, 200);
+      assert.deepEqual(second.students.map(student => student.id), ['sa', 'sb']);
+      assert.equal(second.bus.busId, 'bb');
+      assert.equal(second.bus.location, null);
+      await expectStatus('GET', url + '?studentId=other', 'pa', undefined, 403);
+      await studentRef.update({ busId: null });
+      assert.equal((await expectStatus('GET', url + '?studentId=sa', 'pa', undefined, 200)).bus.busId, null);
+      await parentRef.update({ studentIds: ['sb'] });
+      await expectStatus('GET', url + '?studentId=sa', 'pa', undefined, 403);
+      await parentRef.update({ userId: ids.pb });
+      const unlinked = await expectStatus('GET', url, 'pa', undefined, 200);
+      assert.deepEqual(unlinked.students, []);
+      assert.equal(unlinked.bus.location, null);
+    } finally {
+      await studentRef.update({ busId: 'ba' });
+      await parentRef.update({ userId: ids.pa, studentIds: ['sa'] });
+      await expectStatus('PUT', '/api/trips/' + trip.id, 'da', { status: 'completed' }, 200);
+    }
+  });
+
+  test('Administrator GPS fleet is paged, minimized, and distinguishes availability', async () => {
+    const url = '/api/gps?fleet=1';
+    for (const actor of ['a', 'da', 'pa']) await expectStatus('GET', url, actor, undefined, 403);
+    await expectStatus('GET', url, null, undefined, 401);
+    const { trip } = await expectStatus('POST', '/api/trips', 'da',
+      { busId: 'ba', routeId: 'ra', driverId: ids.da, status: 'active' }, 201);
+    const latest = db.doc('gpsLocations/latest-bb');
+    const pageDocs = Array.from({ length: 21 }, (_, i) => db.doc('buses/zz-gps-' + i.toString().padStart(2, '0')));
+    try {
+      const fleet = () => expectStatus('GET', url, 'admin', undefined, 200);
+      let current = await fleet();
+      assert.equal(current.buses.find(bus => bus.busId === 'bb').location, null);
+      assert.equal(current.buses.find(bus => bus.busId === 'bb').active, true);
+      const capturedAt = Date.now();
+      await expectStatus('POST', '/api/gps', 'da', { tripId: trip.id, lat: 3, lng: 4, accuracy: 6, capturedAt }, 200);
+      await expectStatus('POST', '/api/gps', 'db', { tripId: 'tb', lat: 5, lng: 6, accuracy: 7, capturedAt }, 200);
+      current = await fleet();
+      assert.equal(current.buses.find(bus => bus.busId === 'ba').location.lat, 3);
+      const other = current.buses.find(bus => bus.busId === 'bb');
+      assert.equal(other.location.lat, 5);
+      assert.deepEqual(Object.keys(other).sort(), ['active', 'busId', 'busNumber', 'location']);
+      await latest.update({ capturedAt: Date.now() - 30_000, timestamp: Date.now() - 30_000 });
+      current = await fleet();
+      assert.equal(current.buses.find(bus => bus.busId === 'bb').stale, true);
+      assert.equal(current.buses.find(bus => bus.busId === 'bb').location, null);
+      assert.equal(current.buses.find(bus => bus.busId === 'free').active, false);
+      const batch = db.batch();
+      for (const ref of pageDocs) batch.set(ref, { number: 'Synthetic page bus' });
+      await batch.commit();
+      const first = await fleet();
+      assert.equal(first.buses.length, 20);
+      const second = await expectStatus('GET', url + '&after=' + first.nextCursor, 'admin', undefined, 200);
+      assert.ok(second.buses.length > 0);
+      assert.ok(second.buses.every(bus => !first.buses.some(previous => previous.busId === bus.busId)));
+      assert.equal(second.nextCursor, null);
+    } finally {
+      const batch = db.batch();
+      for (const ref of [...pageDocs, latest]) batch.delete(ref);
+      await batch.commit();
+      await expectStatus('PUT', '/api/trips/' + trip.id, 'da', { status: 'completed' }, 200);
+    }
   });
   test('legacy QR and RFID scanners use the authenticated attendance API', async () => {
     await expectStatus('POST', '/api/trips', 'da',
@@ -317,6 +574,7 @@ if (!smoke) {
       assert.equal(rfid.success, true);
       assert.equal((await scanner.processRFIDScan('RFID:UNKNOWN')).success, false);
       assert.equal((await db.doc('attendance/' + qr.recordId).get()).get('scannedBy'), 'qr');
+      assert.equal((await db.doc('attendance/' + qr.recordId).get()).get('stopName'), 'Synthetic stop');
       assert.equal((await db.doc('attendance/' + rfid.recordId).get()).get('studentId'), 'scanner');
     } finally {
       globalThis.fetch = originalFetch;
@@ -344,7 +602,7 @@ if (!smoke) {
     await expectStatus('POST', '/api/trips', null, {}, 401, { headers: { Cookie: session } });
     for (const account of ['revoked', 'disabled']) {
       const denied = await request('GET', '/student', null, undefined,
-        { headers: { Cookie: 'auth_token=' + accounts[account].token } });
+        { headers: { Cookie: 'campbus_portal_session=' + accounts[account].token } });
       assert.equal(denied.status, 307);
       assert.equal(new URL(denied.headers.get('location'), origin).pathname, '/login');
       await denied.body?.cancel();
@@ -394,15 +652,12 @@ if (smoke) {
         assert.ok(await email.isVisible(), 'Login form did not hydrate. Browser errors: ' + clientErrors.join(', '));
         await email.fill(accounts[who].email, { timeout: 5000 });
         await page.locator('input[type=password]').fill(accounts[who].password);
-        const driverResponse = role === 'driver'
-          ? page.waitForResponse((response) => new URL(response.url()).pathname === '/api/drivers/me' && response.status() === 200)
-          : null;
+        const journeyResponse = page.waitForResponse((response) =>
+          new URL(response.url()).pathname === '/api/journey' && response.status() === 200);
         await page.getByRole('button', { name: /sign in as/i }).click();
         await page.waitForURL(origin + '/' + role, { timeout: 30000, waitUntil: 'commit' });
-        if (driverResponse) {
-          const response = await driverResponse;
-          assert.ok((await response.request().allHeaders()).authorization?.startsWith('Bearer '));
-        }
+        const response = await journeyResponse;
+        assert.ok((await response.request().allHeaders()).authorization?.startsWith('Bearer '));
         await page.goto(origin + '/' + (role === 'admin' ? 'driver' : 'admin'));
         await page.waitForURL(origin + '/' + role);
         const logout = page.getByRole('button', { name: 'Sign out' });

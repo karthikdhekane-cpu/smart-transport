@@ -10,6 +10,7 @@ let oscillators: OscillatorNode[] = [];
 let lfoNode: OscillatorNode | null = null;
 let lfoGain: GainNode | null = null;
 let isPlaying = false;
+let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
 
 function getCtx(): AudioContext {
   if (!audioCtx || audioCtx.state === 'closed') {
@@ -18,12 +19,20 @@ function getCtx(): AudioContext {
   return audioCtx;
 }
 
-export function startSosAlarm(volume = 0.85): void {
-  if (isPlaying) return;
-  isPlaying = true;
+/** Prime the browser audio context in a real pointer/key gesture, without audio. */
+export function prepareSosAudio(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const ctx = getCtx();
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+  } catch { /* Audio is optional; incident reporting must remain available. */ }
+}
 
+export function startSosAlarm(volume = 0.85): void {
+  if (isPlaying || typeof window === "undefined") return;
   const ctx = getCtx();
-  if (ctx.state === 'suspended') ctx.resume();
+  isPlaying = true;
+  if (ctx.state === 'suspended') void ctx.resume().catch(() => stopSosAlarm());
 
   masterGain = ctx.createGain();
   masterGain.gain.setValueAtTime(0, ctx.currentTime);
@@ -84,21 +93,25 @@ export function startSosAlarm(volume = 0.85): void {
   pulseOsc.start();
 
   oscillators = [osc1, osc2, pulseOsc];
+
+
 }
 
 export function stopSosAlarm(): void {
-  if (!isPlaying || !audioCtx || !masterGain) return;
+  if (!isPlaying || !audioCtx || !masterGain || cleanupTimer) return;
 
   const ctx = audioCtx;
   const gain = masterGain;
 
   // Smooth fade out
+  gain.gain.cancelScheduledValues(ctx.currentTime);
   gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime);
   gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.3);
 
-  setTimeout(() => {
-    oscillators.forEach(o => { try { o.stop(); o.disconnect(); } catch {} });
-    lfoNode?.stop(); lfoNode?.disconnect();
+  cleanupTimer = setTimeout(() => {
+    oscillators.forEach(o => { try { o.stop(); } catch {} try { o.disconnect(); } catch {} });
+    try { lfoNode?.stop(); } catch {}
+    try { lfoNode?.disconnect(); } catch {}
     lfoGain?.disconnect();
     gain.disconnect();
     oscillators = [];
@@ -106,6 +119,7 @@ export function stopSosAlarm(): void {
     lfoGain = null;
     masterGain = null;
     isPlaying = false;
+    cleanupTimer = null;
   }, 350);
 }
 

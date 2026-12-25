@@ -1,12 +1,26 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { auth, db } from '@/lib/firebase';
-import type { User } from 'firebase/auth';
+import { browserLocalPersistence, browserSessionPersistence, setPersistence, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { auth } from '@/lib/firebase';
+import { beginPortalSignIn, clearPortalSession, finishPortalSignIn, readPortalSession, verifyPortalSession } from '@/lib/portal-session';
 
 type Role = 'student' | 'driver' | 'admin' | 'parent';
 type Stage = 'select' | 'login';
+const pause=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
+class LoginFailure extends Error {
+  constructor(readonly code:string,message:string){super(message);}
+}
+async function verifyLogin(token:string,role:Role){
+  for(let attempt=0;attempt<3;attempt++){
+    try{const response=await verifyPortalSession(token,role);
+      if(response.status<500||attempt===2)return response;
+    }catch{if(attempt===2)throw new LoginFailure('portal-verify-network','CampBus could not reach session verification. Please try again.');}
+    await pause(400*(attempt+1));
+  }
+  throw new LoginFailure('portal-verify-network','CampBus session verification is unavailable.');
+}
+
 
 const roleConfig = {
   student: {
@@ -17,12 +31,12 @@ const roleConfig = {
     glow: 'rgba(0,200,83,0.2)',
     border: 'rgba(0,200,83,0.25)',
     bg: 'rgba(0,200,83,0.06)',
-    placeholder: 'DEMO-ROLL-01 or email',
-    fieldLabel: 'Roll Number / Email',
+    placeholder: 'Registered email',
+    fieldLabel: 'Email',
     preview: [
-      { label: 'BUS-01', value: '8 min', sub: 'ETA to your stop' },
-      { label: 'Occupancy', value: '73%', sub: '38 / 52 seats' },
-      { label: 'Safety', value: '94%', sub: 'Driver score' },
+      { label: 'Bus ETA', value: '—', sub: 'Sign in to view' },
+      { label: 'Occupancy', value: '—', sub: 'Recorded if available' },
+      { label: 'Safety', value: '—', sub: 'Not yet measured' },
     ],
     previewTitle: 'Student Dashboard Preview',
     previewDesc: 'Live bus tracking, smart ETA, and safety alerts.',
@@ -35,12 +49,12 @@ const roleConfig = {
     glow: 'rgba(255,215,0,0.15)',
     border: 'rgba(255,215,0,0.25)',
     bg: 'rgba(255,215,0,0.05)',
-    placeholder: 'D001 or email',
-    fieldLabel: 'Driver ID / Email',
+    placeholder: 'Registered email',
+    fieldLabel: 'Email',
     preview: [
-      { label: 'Safety Score', value: '94%', sub: 'This week' },
-      { label: 'Total Trips', value: '1,240', sub: 'All time' },
-      { label: 'On-Time', value: '96%', sub: 'This month' },
+      { label: 'Safety Score', value: '—', sub: 'Not yet measured' },
+      { label: 'Total Trips', value: '—', sub: 'Sign in to view' },
+      { label: 'On-Time', value: '—', sub: 'Not yet measured' },
     ],
     previewTitle: 'Driver Dashboard Preview',
     previewDesc: 'Trip control, GPS sharing, and safety analytics.',
@@ -53,12 +67,12 @@ const roleConfig = {
     glow: 'rgba(33,150,243,0.15)',
     border: 'rgba(33,150,243,0.25)',
     bg: 'rgba(33,150,243,0.05)',
-    placeholder: 'name@example.test',
+    placeholder: 'Registered email',
     fieldLabel: 'Admin Email',
     preview: [
-      { label: 'Active Buses', value: '9/12', sub: 'Live now' },
-      { label: 'Students', value: '480', sub: 'Tracked today' },
-      { label: 'Alerts', value: '3', sub: 'Needs attention' },
+      { label: 'Active Buses', value: '—', sub: 'Sign in to view' },
+      { label: 'Students', value: '—', sub: 'Sign in to view' },
+      { label: 'Alerts', value: '—', sub: 'Sign in to view' },
     ],
     previewTitle: 'Admin Command Center',
     previewDesc: 'Fleet monitoring, analytics, and emergency alerts.',
@@ -71,12 +85,12 @@ const roleConfig = {
     glow: 'rgba(156,39,176,0.15)',
     border: 'rgba(156,39,176,0.25)',
     bg: 'rgba(156,39,176,0.05)',
-    placeholder: 'name@example.test',
+    placeholder: 'Registered email',
     fieldLabel: 'Parent Email',
     preview: [
-      { label: 'Child Status', value: 'On Bus', sub: 'Live tracking' },
-      { label: 'ETA', value: '8 min', sub: 'To pickup stop' },
-      { label: 'Notifications', value: '3', sub: 'Unread alerts' },
+      { label: 'Child Status', value: '—', sub: 'Sign in to view' },
+      { label: 'ETA', value: '—', sub: 'Available with GPS' },
+      { label: 'Notifications', value: '—', sub: 'Sign in to view' },
     ],
     previewTitle: 'Parent Dashboard Preview',
     previewDesc: 'Track your child, receive notifications, and monitor safety.',
@@ -91,6 +105,7 @@ export default function LoginPage() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const submitting = useRef(false);
 
   const cfg = roleConfig[role];
 
@@ -101,28 +116,52 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
     setLoading(true);
+    const selectedRole = role;
+    beginPortalSignIn(selectedRole);
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      await auth.authStateReady();
+      // On Safari the default IndexedDB persistence may be delayed or unavailable.
+      // Establish durable same-origin storage before reporting login successful.
+      await setPersistence(auth,browserLocalPersistence).catch(()=>setPersistence(auth,browserSessionPersistence));
+      if (auth.currentUser) await signOut(auth);
+      // Any old observer verification finishes before this serialized clear.
+      await clearPortalSession().catch(()=>undefined);
+      const userCredential = await signInWithEmailAndPassword(auth, email.trim().replace(/[\u200B-\u200D\uFEFF]/g, '').toLowerCase(), password);
       const user = userCredential.user;
       
-      const token = await user.getIdToken(true);
-      const response = await fetch('/api/auth/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token }),
-      });
+      const token = await user.getIdToken();
+      const response = await verifyLogin(token, selectedRole);
       if (!response.ok) {
-        await signOut(auth);
-        throw new Error('Your account is not authorized for a CampBus portal.');
+        throw new LoginFailure('portal-verify-'+response.status,response.status === 503 ? 'CampBus could not connect to Firebase. Please check the server configuration and try again.' : response.status === 401 ? 'Your session could not be verified. Please try signing in again.' : `This account is not authorized for the ${roleConfig[selectedRole].label} portal. Please select the correct role.`);
       }
-      const { role } = await response.json() as { role: Role };
+      const verified = await response.json() as { role: Role; uid:string };
+      if (verified.role !== selectedRole || verified.uid !== user.uid) throw new LoginFailure('portal-post-identity-mismatch','Please sign in through the correct portal for your account.');
+      let confirmed:{role:Role;uid:string}|null=null;
+      let status=0;
+      for(let attempt=0;attempt<3;attempt++){
+        try{
+          const session=await readPortalSession();status=session.status;
+          if(session.ok){confirmed=await session.json();break;}
+          if(session.status===401&&attempt<2) await verifyLogin(token,selectedRole);
+        }catch{/* Retry transient browser/network failure. */}
+        if(attempt<2)await pause(450*(attempt+1));
+      }
+      if(!confirmed)throw new LoginFailure('portal-cookie-confirm-'+status,'CampBus could not establish your browser session. Open the exact localhost or secure HTTPS address and sign in again.');
+      if(confirmed.role!==selectedRole||confirmed.uid!==user.uid||auth.currentUser?.uid!==user.uid)
+        throw new LoginFailure('portal-cookie-identity-mismatch','Your portal session changed during sign-in. Please close other CampBus tabs and try again.');
 
       setSuccess(true);
       await new Promise((r) => setTimeout(r, 600));
-      window.location.assign(`/${role}`);
+      // Keep observer writes suppressed until the full document navigation.
+      window.location.replace(`/${selectedRole}`);
     } catch (error: any) {
-      console.error('Login error:', error);
+      await signOut(auth).catch(() => undefined);
+      await clearPortalSession().catch(() => undefined);
+      finishPortalSignIn();
+      console.warn('CampBus auth: login-failed', typeof error?.code==='string'&&/^(?:auth\/[a-z-]+|portal-[a-z0-9-]+)$/.test(error.code)?error.code:'portal-unclassified');
       let message = 'Login failed';
       if (error.code === 'auth/user-not-found') {
         message = 'User not found. Please check your email.';
@@ -138,6 +177,8 @@ export default function LoginPage() {
         message = error.message || 'Login failed';
       }
       alert(message);
+      submitting.current = false;
+      setSuccess(false);
       setLoading(false);
     }
   };
@@ -168,9 +209,7 @@ export default function LoginPage() {
             <div className="inline-flex items-center gap-2 glass-green rounded-full px-4 py-2 text-xs font-medium text-[#00C853] mb-5 tracking-wider uppercase">
               Secure Access Portal
             </div>
-            <h1 className="text-4xl lg:text-6xl font-black tracking-tight mb-4">
-              Who are you?
-            </h1>
+            <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-bold tracking-tight leading-[1.1] text-[#0f172a] mb-3">Sign In As</h1>
             <p className="text-gray-500 text-base max-w-sm mx-auto">
               Select your role to access your personalized dashboard.
             </p>
@@ -297,6 +336,11 @@ export default function LoginPage() {
                     <label className="text-xs text-gray-500 mb-2 block tracking-wide uppercase">{cfg.fieldLabel}</label>
                     <input
                       type="text"
+                      inputMode="email"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       value={email}
                       onChange={e => setEmail(e.target.value)}
                       placeholder={cfg.placeholder}

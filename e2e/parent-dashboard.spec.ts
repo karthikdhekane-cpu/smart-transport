@@ -1,86 +1,34 @@
 import { test, expect } from './fixtures';
 
-test.describe('Parent Dashboard', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/parent');
-    await page.waitForLoadState('networkidle');
+test.describe('Parent Dashboard real records', () => {
+  test.beforeEach(async ({ page }) => { await page.goto('/parent'); });
+
+  test('displays only the assigned child and real shared journey', async ({ page }) => {
+    const panel = page.getByRole('region', {name:'Live shared journey'});
+    const card = panel.getByRole('article', {name:'Journey Synthetic bus',exact:true});
+    await expect(card).toBeVisible();
+    await expect(panel).toContainText('Synthetic student one');
+    await expect(panel).toContainText('SYNTHETIC');
+    await expect(card).toContainText('Route: Synthetic route');
+    await expect(card).toContainText('Driver: Synthetic driver');
+    await expect(card.getByTestId('journey-trip')).toHaveText('No active trip');
+    await expect(card.getByTestId('journey-occupancy')).toContainText('Unavailable');
+    await expect(page.getByText('Demo Student 09', {exact:true})).toHaveCount(0);
+    await expect(page.getByText('Legacy simulation preview', {exact:false})).toHaveCount(0);
   });
 
-  test('should display child information', async ({ page }) => {
-    // Check for child name (use specific context)
-    await expect(page.locator('text=/Demo Student 09/i').first()).toBeVisible();
-    
-    // Check for roll number (use specific context to avoid strict mode)
-    await expect(page.locator('text=/DEMO-ROLL-01/i').first()).toBeVisible();
+  test('selects a second authorized child without exposing the first child’s status', async ({ page }) => {
+    const panel = page.getByRole('region', {name:'Live shared journey'});
+    await panel.getByRole('combobox', {name:'Linked student'}).selectOption('regression-student-two');
+    await expect(panel.getByRole('article', {name:'Journey Synthetic bus two'})).toBeVisible();
+    await expect(panel.getByRole('article', {name:'Journey Synthetic bus',exact:true})).toHaveCount(0);
+    await expect(panel.getByTestId('journey-personal-status')).toHaveCount(0);
   });
 
-  test('should display assigned bus information', async ({ page }) => {
-    // Check for assigned bus (use specific context)
-    await expect(page.locator('text=/BUS-01/i').first()).toBeVisible();
-    
-    // Check for bus status indicator (use specific context to avoid strict mode)
-    await expect(page.locator('text=/BUS-01 Live/i')).toBeVisible();
-  });
-
-  test('should display assigned stop', async ({ page }) => {
-    // Check for assigned stop (use specific context to avoid strict mode)
-    await expect(page.locator('text=/Pickup Stop/i')).toBeVisible();
-    await expect(page.locator('text=/Town Hall/i').first()).toBeVisible();
-  });
-
-  test('should display route information', async ({ page }) => {
-    // Use specific context to avoid strict mode violation
-    await expect(page.locator('text=/Route A — Gandhipuram/i').first()).toBeVisible();
-  });
-
-  test('should display ETA', async ({ page }) => {
-    await expect(page.locator('text=/ETA/i')).toBeVisible();
-    // Use specific context to avoid strict mode violation
-    await expect(page.locator('div:has-text("min")').first()).toBeVisible();
-  });
-
-  test('should display bus speed', async ({ page }) => {
-    await expect(page.locator('text=/Bus Speed/i')).toBeVisible();
-    await expect(page.locator('text=/km\/h/i')).toBeVisible();
-  });
-
-  test('should display occupancy', async ({ page }) => {
-    // Use specific context to avoid strict mode violation
-    await expect(page.locator('text=/Occupancy/i').first()).toBeVisible();
-  });
-
-  test('should display safety score', async ({ page }) => {
-    await expect(page.locator('text=/Safety Score/i')).toBeVisible();
-    // Use specific context to avoid strict mode violation
-    await expect(page.locator('text=/Safety:/i')).toBeVisible();
-  });
-
-  test('should display driver information', async ({ page }) => {
-    await expect(page.locator('text=/Driver Info/i')).toBeVisible();
-    await expect(page.locator('text=/Demo Driver 04/i')).toBeVisible();
-    await expect(page.locator('text=/Safety:/i')).toBeVisible();
-  });
-
-  test('should display notification count', async ({ page }) => {
-    await expect(page.locator('text=/unread/i')).toBeVisible();
-  });
-
-  test('should display student status controls', async ({ page }) => {
-    // Check for Student Status section
-    await expect(page.locator('text=/Student Status/i')).toBeVisible();
-
-    // Check for status buttons
-    await expect(page.locator('button:has-text("Waiting")')).toBeVisible();
-    await expect(page.locator('button:has-text("Picked Up")')).toBeVisible();
-    await expect(page.locator('button:has-text("On Bus")')).toBeVisible();
-    await expect(page.locator('button:has-text("Dropped Off")')).toBeVisible();
-  });
-
-  test('should display live bus location map', async ({ page }) => {
-    await expect(page.locator('text=/Live Bus Location/i')).toBeVisible();
-  });
-
-  test('should display route progress', async ({ page }) => {
-    await expect(page.locator('text=/Route Progress/i')).toBeVisible();
+  test('links to actual tracking and notifications, without simulated controls', async ({ page }) => {
+    const nav = page.getByRole('navigation', {name:'parent navigation'});
+    await expect(nav.getByRole('link', {name:'Notifications'})).toHaveAttribute('href','/parent/notifications');
+    await expect(nav.getByRole('link', {name:'Bus Tracking'})).toHaveAttribute('href','/parent/tracking');
+    await expect(page.getByRole('button', {name:'Picked Up',exact:true})).toHaveCount(0);
   });
 });

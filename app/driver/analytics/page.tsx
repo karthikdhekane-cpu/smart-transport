@@ -1,62 +1,26 @@
 'use client';
 import { useState, useEffect } from 'react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
+import { usePortalPoll } from '@/components/driver/useDriverData';
+import type { DriverOperations, DriverHistory } from '@/lib/driver-operations';
 import { useAuth } from '@/lib/auth-context';
-import { busApi, routeApi, driverApi } from '@/lib/api-client';
-
 const navItems = [
-  { href:'/driver',          icon:'🏠', label:'Dashboard' },
-  { href:'/driver/trip',     icon:'🚌', label:'Trip Control' },
+  { href:'/driver', icon:'🏠', label:'Dashboard' },
+  { href:'/driver/trip', icon:'🚌', label:'Trip Control' },
   { href:'/driver/analytics',icon:'📊', label:'My Analytics' },
-  { href:'/driver/safety',   icon:'🛡️', label:'Safety Score' },
+  { href:'/driver/safety', icon:'🛡️', label:'Safety Score' },
+  { href:'/driver/trip-history', icon:'📅', label:'Trip History' },
+  { href:'/driver/attendance', icon:'📋', label:'Attendance' },
 ];
 
 export default function DriverAnalyticsPage() {
-  const [myDriver, setMyDriver] = useState<any>(null);
-  const [myBus, setMyBus] = useState<any>(null);
-  const [myRoute, setMyRoute] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const { currentUser } = useAuth();
-  
-  // Load driver, bus, and route data
-  useEffect(() => {
-    const loadData = async () => {
-      try {
-        const driverRes = await fetch('/api/drivers/me', {
-          headers: { 'Authorization': `Bearer ${currentUser ? await currentUser.getIdToken() : ''}` },
-        });
-        if (driverRes.ok) {
-          const data = await driverRes.json();
-          setMyDriver(data.driver);
-          
-          if (data.driver?.busId) {
-            const busRes = await busApi.getById(data.driver.busId);
-            if (busRes.bus) {
-              setMyBus(busRes.bus);
-              
-              if (busRes.bus.routeId) {
-                const routeRes = await routeApi.getById(busRes.bus.routeId);
-                if (routeRes.route) {
-                  setMyRoute(routeRes.route);
-                }
-              }
-            }
-          }
-        }
-      } catch (error: any) {
-        console.error('Failed to load driver data:', error);
-        setError(error.message || 'Failed to load data');
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadData();
-  }, [currentUser]);
-  
-  const driverName = myDriver?.name || 'Driver';
-  const routeName = myRoute?.name || 'Route N/A';
-  const busNumber = myBus?.number || 'Bus N/A';
+ const {currentUser}=useAuth();
+ const operations=usePortalPoll<DriverOperations>('/api/driver/operations',30000);
+ const history=usePortalPoll<DriverHistory>('/api/driver/operations?view=history',30000);
+ const myDriver=currentUser, myBus=operations.data?.bus, myRoute=operations.data?.route;
+ const loading=operations.loading||history.loading, error=operations.error||history.error;
+ const driverName=currentUser?.displayName||'Driver', routeName=myRoute?.name||'Route N/A', busNumber=myBus?.number||'Bus N/A';
+ const trips=history.data?.trips||[];
 
   return (
     <DashboardLayout role="driver" navItems={navItems} userName={driverName}>
@@ -81,29 +45,29 @@ export default function DriverAnalyticsPage() {
           {myDriver && myBus && myRoute && (
             <p className="text-xs text-gray-400 mt-1">{driverName} · Bus {busNumber} · {routeName}</p>
           )}
-          {(myBus || !myDriver) && <p className="text-xs text-gray-500 mt-1">Analytics service not connected yet</p>}
+          <p className="text-xs text-gray-500 mt-1">Up to 25 actual recorded trips; historical telemetry metrics unavailable.</p>
         </div>
 
         {/* Live ETA - Not available */}
         <div className="glass rounded-2xl p-6 text-center">
           <p className="text-gray-400">Live Trip Status</p>
-          <p className="text-sm text-gray-500 mt-2">ETA tracking requires real-time bus telemetry</p>
-          <p className="text-[10px] text-gray-600 mt-1">ETA service not connected yet</p>
+          <p className="text-sm text-gray-500 mt-2">{operations.data?.trip?'Active trip':'No active trip'}</p>
+          <p className="text-[10px] text-gray-600 mt-1">ETA requires validated location and destination data</p>
         </div>
 
         {/* Summary cards - All N/A */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             { l:'Safety Score', v:'N/A', icon:'🛡️', c:'green' },
-            { l:'Total Trips', v:'N/A', icon:'🗺️', c:'gold' },
+            { l:'Total Trips', v:history.data?String(trips.length):'N/A', icon:'🗺️', c:'gold' },
             { l:'Route Compliance', v:'N/A', icon:'⏱️', c:'green' },
             { l:'Avg Speed', v:'N/A', icon:'🚀', c:'gold' },
           ].map(s => (
-            <div key={s.l} className={`${s.c==='gold'?'glass-gold':'glass-green'} rounded-2xl p-4`}>
+            <div key={s.l} data-testid={s.l==='Total Trips'?'analytics-total-trips':undefined} className={`${s.c==='gold'?'glass-gold':'glass-green'} rounded-2xl p-4`}>
               <div className="text-2xl mb-2">{s.icon}</div>
-              <div className={`text-xl font-black ${s.c==='gold'?'gold-text':'neon-text'}`}>{s.v}</div>
+              <div data-testid={s.l==='Total Trips'?'analytics-trip-count':undefined} className={`text-xl font-black ${s.c==='gold'?'gold-text':'neon-text'}`}>{s.v}</div>
               <div className="text-xs text-gray-400">{s.l}</div>
-              <div className="text-[10px] text-gray-500 mt-1">Not connected</div>
+              <div className="text-[10px] text-gray-500 mt-1">{s.l==='Total Trips'&&history.data?'Latest 25':'Not available'}</div>
             </div>
           ))}
         </div>
@@ -137,12 +101,8 @@ export default function DriverAnalyticsPage() {
             {myDriver ? 'Trip history from your assignments' : 'Trip history not connected yet'}
           </p>
           <div className="space-y-3">
-            {[
-              { date:'Today 8:05 AM', route:routeName, duration:'35 min', score:'N/A', status:'completed' },
-              { date:'Today 4:30 PM', route:routeName, duration:'38 min', score:'N/A', status:'completed' },
-              { date:'Yesterday 8:02 AM', route:routeName, duration:'33 min', score:'N/A', status:'completed' },
-              { date:'Yesterday 4:28 PM', route:routeName, duration:'40 min', score:'N/A', status:'completed' },
-            ].map((t, i) => (
+            {!trips.length && <p className="text-xs text-gray-500">No recorded trips.</p>}
+            {trips.map(t=>({date:t.createdAt?new Date(t.createdAt).toLocaleString():'Date unavailable',route:t.routeId===myRoute?.id?routeName:t.routeId||'Route unavailable',duration:t.startTime!==null&&t.endTime!==null&&t.endTime>=t.startTime?Math.round((t.endTime-t.startTime)/60000)+' min':'Duration unavailable',score:'N/A',status:t.status})).map((t, i) => (
               <div key={i} className="flex items-center gap-4 p-4 glass rounded-xl">
                 <div className="w-10 h-10 rounded-xl bg-[#00C853]/20 flex items-center justify-center text-lg">🚌</div>
                 <div className="flex-1">
@@ -153,7 +113,7 @@ export default function DriverAnalyticsPage() {
                   <div className="text-sm font-bold neon-text">{t.score}</div>
                   <div className="text-xs text-gray-500">Safety</div>
                 </div>
-                <span className="text-xs glass-green text-[#00C853] px-2 py-1 rounded-full">✓ Done</span>
+                <span className="text-xs glass-green text-[#00C853] px-2 py-1 rounded-full">{t.status==='completed'?'✓ Done':t.status}</span>
               </div>
             ))}
           </div>

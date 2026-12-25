@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface BusStrip {
   x: number;
@@ -13,13 +13,25 @@ interface BusStrip {
 }
 
 export default function DashboardBg() {
+  const [enabled,setEnabled] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    const update = () => setEnabled(media.matches);
+    update();
+    media.addEventListener('change',update);
+    return () => media.removeEventListener('change',update);
+  }, []);
+  return enabled ? <DashboardBgDesktop/> : null;
+}
+
+function DashboardBgDesktop() {
   const ref = useRef<HTMLCanvasElement>(null);
   const raf = useRef(0);
 
   useEffect(() => {
     const canvas = ref.current!;
     const ctx = canvas.getContext('2d', { alpha: true })!;
-    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const DPR = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1 : 2);
     let W = 0, H = 0;
 
     const resize = () => {

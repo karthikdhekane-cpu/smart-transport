@@ -105,8 +105,7 @@ export default function GPSDashboard({
     <div className={className}>
       {/* Map Container */}
       <div className="relative w-full h-[600px] rounded-2xl overflow-hidden bg-gray-100">
-        {/* Mapbox GL JS would render here */}
-        {/* For now, showing a placeholder with Mapbox-style styling */}
+        {/* Legacy synthetic schematic, not an external map provider. */}
         <div
           className="absolute inset-0"
           style={{
@@ -286,7 +285,7 @@ export default function GPSDashboard({
         {/* Map Header */}
         <div className="absolute top-4 left-4 z-10">
           <div className="bg-white/95 backdrop-blur-md px-4 py-2 rounded-lg shadow-lg">
-            <h2 className="font-bold text-gray-800">Live GPS Tracking</h2>
+            <h2 className="font-bold text-gray-800">Simulated GPS Tracking</h2>
             <p className="text-xs text-gray-600">
               {activeBuses.length} buses • {buses.filter((b: any) => b.status === 'moving').length} active
             </p>
