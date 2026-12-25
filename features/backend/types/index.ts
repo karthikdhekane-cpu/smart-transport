@@ -67,17 +67,24 @@ export interface Trip extends BaseEntity {
   routeId: string;
   startTime?: number;
   endTime?: number;
-  status: 'pending' | 'active' | 'completed';
+  status: 'scheduled' | 'active' | 'completed' | 'cancelled';
   studentCount: number;
 }
 
 export interface Attendance extends BaseEntity {
   studentId: string;
+  studentName?: string;
+  rollNo?: string;
   busId: string;
   tripId: string;
+  driverId: string;
+  routeId: string;
+  stopId?: string;
+  stopName?: string;
   status: 'picked_up' | 'dropped_off';
   scannedBy: 'qr' | 'rfid' | 'manual';
   scanId: string;
+  timestamp: number;
 }
 
 export interface Notification extends BaseEntity {

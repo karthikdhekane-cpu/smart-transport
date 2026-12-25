@@ -131,7 +131,7 @@ export default function ETAPage() {
   }, [isLoading, currentBusState]);
 
   return (
-    <DashboardLayout role="student" navItems={navItems} userName="Priya Sharma">
+    <DashboardLayout role="student" navItems={navItems} userName="Demo Student 09">
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-black">AI ETA Engine ⏱️</h1>
@@ -239,7 +239,7 @@ export default function ETAPage() {
               <span className="text-2xl">✅</span>
               <div>
                 <p className="text-[#00C853] font-semibold text-sm">Alarm Set!</p>
-                <p className="text-gray-400 text-xs">You'll be notified {alarmMin} minutes before bus arrives at Town Hall</p>
+                <p className="text-gray-400 text-xs">You&apos;ll be notified {alarmMin} minutes before bus arrives at Town Hall</p>
               </div>
               <button onClick={() => setAlarmSet(false)} className="ml-auto text-gray-500 hover:text-white">×</button>
             </div>

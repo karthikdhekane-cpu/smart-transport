@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test('student sidebar "Notifications" navigates to /student/notifications', async ({ page }) => {
   await page.goto('/student');

@@ -1,9 +1,10 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import MapMock from '@/components/map/MapMock';
 import { mockBuses, mockAlerts, mockStats, mockWeeklyData, mockDrivers } from '@/lib/mockData';
 import AdminSOSAlert from '@/components/sos/AdminSOSAlert';
+import WeatherInfoCard from '@/components/weather/WeatherInfoCard';
 import { speedMonitoringService, vehicleHealthService, driverBehaviourScoreService } from '@/features/fleet-monitoring';
 import PageHeader from '@/components/ui/PageHeader';
 import MetricCard from '@/components/ui/MetricCard';
@@ -11,24 +12,22 @@ import MetricCard from '@/components/ui/MetricCard';
 const navItems = [
   { href:'/admin',           icon:'🏠', label:'Dashboard' },
   { href:'/admin/fleet',     icon:'🚌', label:'Fleet Monitor' },
+  { href:'/admin/trips',     icon:'📅', label:'Trips' },
   { href:'/admin/analytics', icon:'📊', label:'Analytics' },
   { href:'/admin/drivers',   icon:'👨‍✈️', label:'Drivers' },
   { href:'/admin/students',  icon:'🎓', label:'Students' },
   { href:'/admin/alerts',    icon:'🚨', label:'Alerts' },
   { href:'/admin/routes',    icon:'🗺️', label:'Routes' },
-  { href:'/admin/speed',     icon:'🚀', label:'Speed Monitor' },
-  { href:'/admin/driver-behaviour', icon:'🛡️', label:'Driver Behaviour' },
-  { href:'/admin/vehicle-health', icon:'🔧', label:'Vehicle Health' },
-  { href:'/admin/fuel-analytics', icon:'⛽', label:'Fuel Analytics' },
-  { href:'/admin/fleet-reports', icon:'📈', label:'Fleet Reports' },
 ];
 
 export default function AdminDashboard() {
   const [buses, setBuses] = useState(mockBuses);
   const [tick, setTick] = useState(0);
-  const [fleetSpeedSummary, setFleetSpeedSummary] = useState<any>(null);
-  const [fleetHealthSummary, setFleetHealthSummary] = useState<any>(null);
-  const [driverRanking, setDriverRanking] = useState<any[]>([]);
+  const fleetData = useMemo(() => ({
+    speedSummary: speedMonitoringService.getFleetSpeedSummary(),
+    healthSummary: vehicleHealthService.getFleetHealthSummary(),
+    driverRanking: driverBehaviourScoreService.getDriverRanking(),
+  }), [tick]);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -43,13 +42,6 @@ export default function AdminDashboard() {
     return () => clearInterval(t);
   }, []);
 
-  useEffect(() => {
-    // Load fleet monitoring data
-    setFleetSpeedSummary(speedMonitoringService.getFleetSpeedSummary());
-    setFleetHealthSummary(vehicleHealthService.getFleetHealthSummary());
-    setDriverRanking(driverBehaviourScoreService.getDriverRanking());
-  }, [tick]);
-
   const criticalAlerts = mockAlerts.filter(a => a.severity === 'critical');
   const overspeedingVehicles = speedMonitoringService.getOverspeedingVehicles();
   const criticalVehicles = vehicleHealthService.getCriticalVehicles();
@@ -60,7 +52,7 @@ export default function AdminDashboard() {
       <AdminSOSAlert />
       <div className="space-y-6">
         {/* Header */}
-        <PageHeader eyebrow="Fleet operations" title="Fleet Command Center" description={`Real-time monitoring · ${buses.filter(b=>b.status==='moving').length} buses active`} action={<div className="flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-sm text-emerald-700 ring-1 ring-emerald-100">
+        <PageHeader eyebrow="Fleet operations" title="Fleet Command Center" description={`Real-time monitoring · ${buses.filter(b=>b.status==='moving').length} buses active`} action={<div className="flex items-center gap-2 glass-green rounded-full px-4 py-2 text-sm">
             <span className="w-2 h-2 rounded-full bg-[#00C853] animate-pulse"/>
             <span className="text-[#00C853] font-semibold">All Systems Live</span>
           </div>} />
@@ -77,16 +69,19 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* Enhanced KPI cards */}
+        {/* Weather Info */}
+        <WeatherInfoCard title="Weather at College" />
+
+        {/* KPI cards */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           {[
             { l:'Total Buses', v:mockStats.totalBuses, icon:'🚌', c:'green', sub:`${mockStats.activeBuses} active` },
             { l:'Students', v:mockStats.totalStudents, icon:'🎓', c:'gold', sub:'Tracked today' },
             { l:'On-Time Rate', v:`${mockStats.onTimeRate}%`, icon:'⏱️', c:'green', sub:'This week' },
             { l:'Safety Score', v:`${mockStats.safetyScore}%`, icon:'🛡️', c:'gold', sub:'Fleet avg' },
-            { l:'Overspeeding', v:fleetSpeedSummary?.overspeedCount || 0, icon:'🚀', c:'red', sub:'Vehicles' },
+            { l:'Overspeeding', v:fleetData.speedSummary?.overspeedCount || 0, icon:'🚀', c:'red', sub:'Vehicles' },
           ].map(s => (
-            <MetricCard key={s.l} label={s.l} value={s.v} detail={s.sub} icon={s.icon} tone={s.c === 'gold' ? 'amber' : s.c === 'red' ? 'red' : 'green'} />
+            <MetricCard key={s.l} label={s.l as string} value={s.v as string} detail={s.sub as string} icon={s.icon as string} tone={s.c === 'gold' ? 'amber' as const : s.c === 'red' ? 'red' as const : 'green' as const} />
           ))}
         </div>
 
@@ -158,62 +153,13 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* Enhanced Alerts panel */}
+          {/* Alerts panel */}
           <div className="glass rounded-2xl p-4">
             <h2 className="font-bold text-white mb-4">🚨 Live Alerts</h2>
             <div className="space-y-3">
-              {/* Overspeeding vehicles */}
-              {overspeedingVehicles.length > 0 && (
-                <div className="glass-red p-3 rounded-xl">
-                  <div className="flex items-center gap-2 mb-2">
-                    <span>🚀</span>
-                    <span className="text-xs font-bold text-red-400">OVERSPEEDING</span>
-                  </div>
-                  {overspeedingVehicles.map(busId => {
-                    const bus = mockBuses.find(b => b.id === busId);
-                    return (
-                      <div key={busId} className="text-xs text-gray-300">
-                        {bus?.number}: {bus?.speed} km/h
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              
-              {/* Critical vehicles */}
-              {criticalVehicles.length > 0 && (
-                <div className="glass-red p-3 rounded-xl">
-                  <div className="flex items-center gap-2 mb-2">
-                    <span>🔧</span>
-                    <span className="text-xs font-bold text-red-400">CRITICAL VEHICLES</span>
-                  </div>
-                  {criticalVehicles.map(health => {
-                    const bus = mockBuses.find(b => b.id === health.busId);
-                    return (
-                      <div key={health.busId} className="text-xs text-gray-300">
-                        {bus?.number}: {health.criticalWarnings[0] || 'Maintenance required'}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Drivers requiring attention */}
-              {driversRequiringAttention.length > 0 && (
-                <div className="glass-gold p-3 rounded-xl">
-                  <div className="flex items-center gap-2 mb-2">
-                    <span>🛡️</span>
-                    <span className="text-xs font-bold text-[#FFD700]">DRIVER ATTENTION</span>
-                  </div>
-                  {driversRequiringAttention.slice(0, 3).map(driver => (
-                    <div key={driver.driverId} className="text-xs text-gray-300">
-                      {driver.driverName}: {driver.overallScore} pts
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Standard alerts */}
+              {overspeedingVehicles.length > 0 && <div className="glass-red p-3 rounded-xl text-xs text-gray-300">🚀 Overspeeding: {overspeedingVehicles.join(', ')}</div>}
+              {criticalVehicles.length > 0 && <div className="glass-red p-3 rounded-xl text-xs text-gray-300">🔧 Critical vehicles: {criticalVehicles.map((vehicle: { busId: string }) => vehicle.busId).join(', ')}</div>}
+              {driversRequiringAttention.length > 0 && <div className="glass-gold p-3 rounded-xl text-xs text-gray-300">🛡️ Driver attention: {driversRequiringAttention.slice(0, 3).map((driver: { driverName: string }) => driver.driverName).join(', ')}</div>}
               {mockAlerts.map(a => (
                 <div key={a.id} className={`p-3 rounded-xl text-sm ${
                   a.severity==='critical'?'glass-red':a.severity==='warning'?'glass-gold':'glass'

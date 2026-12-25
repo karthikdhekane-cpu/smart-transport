@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.describe('Parent Dashboard', () => {
   test.beforeEach(async ({ page }) => {
@@ -8,10 +8,10 @@ test.describe('Parent Dashboard', () => {
 
   test('should display child information', async ({ page }) => {
     // Check for child name (use specific context)
-    await expect(page.locator('text=/Priya Sharma/i').first()).toBeVisible();
+    await expect(page.locator('text=/Demo Student 09/i').first()).toBeVisible();
     
     // Check for roll number (use specific context to avoid strict mode)
-    await expect(page.locator('text=/21CS001/i').first()).toBeVisible();
+    await expect(page.locator('text=/DEMO-ROLL-01/i').first()).toBeVisible();
   });
 
   test('should display assigned bus information', async ({ page }) => {
@@ -57,7 +57,7 @@ test.describe('Parent Dashboard', () => {
 
   test('should display driver information', async ({ page }) => {
     await expect(page.locator('text=/Driver Info/i')).toBeVisible();
-    await expect(page.locator('text=/Rajesh Kumar/i')).toBeVisible();
+    await expect(page.locator('text=/Demo Driver 04/i')).toBeVisible();
     await expect(page.locator('text=/Safety:/i')).toBeVisible();
   });
 

@@ -1,3 +1,4 @@
+// Demonstration fixtures. Contact labels are non-dialable.
 // Mock Bus Data for ETA feature
 // Based on the GPS tracking vehicles mock
 
@@ -24,12 +25,12 @@ export interface MockBus {
 export const mockBuses: MockBus[] = [
   {
     id: 'BUS-01',
-    number: 'TN 38 AB 1234',
+    number: 'DEMO-PLATE-01',
     routeId: 'route-a',
     routeName: 'Route A — Gandhipuram Loop',
     driverId: 'D001',
-    driverName: 'Rajesh Kumar',
-    driverPhone: '+91 98765 43210',
+    driverName: 'Demo Driver 04',
+    driverPhone: 'Demo contact (no number)',
     capacity: 52,
     occupancy: 38,
     status: 'moving',
@@ -43,12 +44,12 @@ export const mockBuses: MockBus[] = [
   },
   {
     id: 'BUS-02',
-    number: 'TN 38 CD 5678',
+    number: 'DEMO-PLATE-02',
     routeId: 'route-b',
     routeName: 'Route B — RS Puram Express',
     driverId: 'D002',
-    driverName: 'Murugan S',
-    driverPhone: '+91 98765 43211',
+    driverName: 'Demo Driver 03',
+    driverPhone: 'Demo contact (no number)',
     capacity: 52,
     occupancy: 45,
     status: 'moving',
@@ -62,12 +63,12 @@ export const mockBuses: MockBus[] = [
   },
   {
     id: 'BUS-03',
-    number: 'TN 38 EF 9012',
+    number: 'DEMO-PLATE-03',
     routeId: 'route-c',
     routeName: 'Route C — Peelamedu Circuit',
     driverId: 'D003',
-    driverName: 'Suresh P',
-    driverPhone: '+91 98765 43212',
+    driverName: 'Demo Driver 05',
+    driverPhone: 'Demo contact (no number)',
     capacity: 52,
     occupancy: 20,
     status: 'boarding',
@@ -81,12 +82,12 @@ export const mockBuses: MockBus[] = [
   },
   {
     id: 'BUS-04',
-    number: 'TN 38 GH 3456',
+    number: 'DEMO-PLATE-04',
     routeId: 'route-d',
     routeName: 'Route D — Singanallur Terminal',
     driverId: 'D004',
-    driverName: 'Anand R',
-    driverPhone: '+91 98765 43213',
+    driverName: 'Demo Driver 01',
+    driverPhone: 'Demo contact (no number)',
     capacity: 52,
     occupancy: 50,
     status: 'moving',

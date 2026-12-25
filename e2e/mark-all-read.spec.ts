@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.describe('Mark All as Read', () => {
   test.beforeEach(async ({ page }) => {
@@ -8,6 +8,12 @@ test.describe('Mark All as Read', () => {
     await page.reload();
     await page.waitForLoadState('networkidle');
     
+    // Clear the seeded unread inbox through the actual UI before generating one event.
+    await page.goto('/student/notifications');
+    await page.getByRole('button', { name: 'Mark all read' }).last().click();
+    await expect(page.getByText(/^0 unread notifications$/)).toBeVisible();
+    await page.goto('/student/eta');
+
     // First initialize route state
     await page.locator('button:has-text("Back to Route A")').click();
     
@@ -27,8 +33,7 @@ test.describe('Mark All as Read', () => {
     await page.waitForTimeout(3000);
 
     // Get initial unread count
-    const unreadCountBefore = await page.locator('text=/unread notifications/i').textContent();
-    expect(unreadCountBefore).toContain('1');
+    await expect(page.getByText(/^1 unread notifications$/)).toBeVisible();
 
     // Click "Mark all read" button
     const markAllReadBtn = page.locator('button:has-text("Mark all read")');
@@ -38,8 +43,7 @@ test.describe('Mark All as Read', () => {
     await page.waitForTimeout(500);
 
     // Verify unread count is 0
-    const unreadCountAfter = await page.locator('text=/unread notifications/i').textContent();
-    expect(unreadCountAfter).toContain('0');
+    await expect(page.getByText(/^0 unread notifications$/)).toBeVisible();
   });
 
   test('should persist read state after page refresh', async ({ page }) => {

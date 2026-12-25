@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.describe('Smart Wake-Up Alarm', () => {
   test.beforeEach(async ({ page }) => {

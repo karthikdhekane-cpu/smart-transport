@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import DashboardLayout from '@/components/layout/DashboardLayout';
 import { GPSDashboard, mockBuses, fleetSummary, mockRoutes } from '@/features/gps-tracking';
 import { useGPS } from '@/features/gps-tracking/hooks/useGPS';
 
@@ -19,15 +18,7 @@ export default function TrackingPage() {
   const activeBuses = buses.filter(b => b.status === 'moving' || b.status === 'boarding').length;
   
   return (
-    <DashboardLayout role="admin" navItems={[
-      { href: '/admin', icon: '🏠', label: 'Dashboard' },
-      { href: '/admin/fleet', icon: '🚌', label: 'Fleet Monitor' },
-      { href: '/admin/analytics', icon: '📊', label: 'Analytics' },
-      { href: '/admin/drivers', icon: '👨‍✈️', label: 'Drivers' },
-      { href: '/admin/students', icon: '🎓', label: 'Students' },
-      { href: '/admin/alerts', icon: '🚨', label: 'Alerts' },
-      { href: '/admin/routes', icon: '🗺️', label: 'Routes' },
-    ]} userName="Admin">
+    <main className="mx-auto min-h-screen max-w-screen-xl bg-[#f6f8fb] px-4 py-6 sm:px-6">
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
@@ -159,6 +150,6 @@ export default function TrackingPage() {
           </div>
         </div>
       </div>
-    </DashboardLayout>
+    </main>
   );
 }

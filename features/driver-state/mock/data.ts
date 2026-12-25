@@ -43,7 +43,7 @@ export const attendanceRecords: AttendanceRecord[] = [
   {
     id: 'ATT-001',
     studentId: 'S001',
-    studentName: 'Priya Sharma',
+    studentName: 'Demo Student 09',
     busId: 'BUS-01',
     tripId: 'TRIP-001',
     stopId: 'stop-a1',
@@ -56,7 +56,7 @@ export const attendanceRecords: AttendanceRecord[] = [
   {
     id: 'ATT-002',
     studentId: 'S002',
-    studentName: 'Arjun Nair',
+    studentName: 'Demo Student 03',
     busId: 'BUS-01',
     tripId: 'TRIP-001',
     stopId: 'stop-a2',
@@ -69,7 +69,7 @@ export const attendanceRecords: AttendanceRecord[] = [
   {
     id: 'ATT-003',
     studentId: 'S001',
-    studentName: 'Priya Sharma',
+    studentName: 'Demo Student 09',
     busId: 'BUS-01',
     tripId: 'TRIP-001',
     stopId: 'stop-a5',
@@ -82,7 +82,7 @@ export const attendanceRecords: AttendanceRecord[] = [
   {
     id: 'ATT-004',
     studentId: 'S003',
-    studentName: 'Kavya Reddy',
+    studentName: 'Demo Student 05',
     busId: 'BUS-02',
     tripId: 'TRIP-002',
     stopId: 'stop-b1',

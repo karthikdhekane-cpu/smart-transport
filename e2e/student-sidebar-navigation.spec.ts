@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.describe('Student Portal Sidebar Navigation', () => {
   test('should navigate to Notifications page via sidebar', async ({ page }) => {
@@ -11,11 +11,8 @@ test.describe('Student Portal Sidebar Navigation', () => {
     await expect(notificationsLink).toBeVisible();
     await notificationsLink.click();
 
-    // Wait for navigation
-    await page.waitForLoadState('networkidle');
-
-    // Verify we're on the correct route
-    expect(page.url()).toContain('/student/notifications');
+    // The prior page may already be idle before the client navigation commits.
+    await expect(page).toHaveURL(/\/student\/notifications$/);
 
     // Verify the Notifications page renders
     await expect(page.locator('h1:has-text("Notifications")')).toBeVisible();

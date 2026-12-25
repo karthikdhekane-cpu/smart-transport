@@ -20,7 +20,6 @@ export * from './services/AttendanceService';
 export * from './services/GPSService';
 export * from './services/GeofencingService';
 
-export * from './auth/AuthService';
 
 export * from './realtime/RealtimeService';
 

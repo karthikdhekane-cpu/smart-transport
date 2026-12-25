@@ -7,8 +7,6 @@ import AlertBanner from '@/components/ui/AlertBanner';
 import { mockBuses, mockRoutes, mockStudents } from '@/lib/mockData';
 import { notificationService } from '@/features/notifications';
 import { useETA } from '@/features/eta';
-import PageHeader from '@/components/ui/PageHeader';
-import MetricCard from '@/components/ui/MetricCard';
 
 const navItems = [
   { href:'/parent',          icon:'🏠', label:'Dashboard' },
@@ -25,11 +23,14 @@ export default function ParentDashboard() {
   const { busStates } = useETA(childBus?.id);
   const currentBusState = busStates[0];
   
-  const [notifications, setNotifications] = useState(() => notificationService.getAllNotifications());
+  const [notifications, setNotifications] = useState<ReturnType<typeof notificationService.getAllNotifications>>([]);
   const unreadCount = notifications.filter(n => !n.read).length;
-  const [studentStatus, setStudentStatus] = useState<'waiting' | 'picked_up' | 'on_bus' | 'dropped_off' | null>(() => 
-    notificationService.getStudentStatus(child.id)
-  );
+  const [studentStatus, setStudentStatus] = useState<'waiting' | 'picked_up' | 'on_bus' | 'dropped_off' | null>(null);
+
+  useEffect(() => {
+    setNotifications(notificationService.getAllNotifications());
+    setStudentStatus(notificationService.getStudentStatus(child.id));
+  }, [child.id]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -49,10 +50,16 @@ export default function ParentDashboard() {
     <DashboardLayout role="parent" navItems={navItems} userName="Parent">
       <div className="space-y-6">
         {/* Header */}
-        <PageHeader eyebrow="Family transport" title={`${child.name}'s journey`} description={`Tracking ${child.rollNo} from ${child.stop}.`} action={<div className="flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-sm text-emerald-700 ring-1 ring-emerald-100">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-black text-white">Parent Dashboard 👋</h1>
+            <p className="text-gray-400 text-sm mt-1">Tracking {child.name} · {child.rollNo}</p>
+          </div>
+          <div className="flex items-center gap-2 glass-green rounded-full px-4 py-2 text-sm">
             <span className="w-2 h-2 rounded-full bg-[#00C853] animate-pulse"/>
             <span className="text-[#00C853] font-semibold">{childBus?.id || 'BUS-01'} Live</span>
-          </div>} />
+          </div>
+        </div>
 
         {/* Alert */}
         <AlertBanner type="info" message={`${childBus?.id || 'BUS-01'} is ${etaMinutes} minutes away from ${child.stop}`} />
@@ -65,7 +72,12 @@ export default function ParentDashboard() {
             { label:'Occupancy', value:`${childBus?.occupancy || 38}/${childBus?.capacity || 52}`, icon:'👥', color:'green', sub:`${occupancyPct}% full` },
             { label:'Safety Score', value:`${childBus?.safetyScore || 94}%`, icon:'🛡️', color:'gold', sub:'Excellent' },
           ].map((c) => (
-            <MetricCard key={c.label} label={c.label} value={c.value} detail={c.sub} icon={c.icon} tone={c.color === 'gold' ? 'amber' : 'green'} />
+            <div key={c.label} className={`${c.color==='gold'?'glass-gold':'glass-green'} rounded-2xl p-4 hover-card`}>
+              <div className="text-2xl mb-2">{c.icon}</div>
+              <div className={`text-xl font-black ${c.color==='gold'?'gold-text':'neon-text'}`}>{c.value}</div>
+              <div className="text-xs text-gray-400 mt-0.5">{c.label}</div>
+              <div className="text-xs text-gray-600">{c.sub}</div>
+            </div>
           ))}
         </div>
 
@@ -189,8 +201,8 @@ export default function ParentDashboard() {
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-[#00C853]/20 flex items-center justify-center text-lg">👨‍✈️</div>
                 <div>
-                  <div className="text-sm font-semibold text-white">{childBus?.driver || 'Rajesh Kumar'}</div>
-                  <div className="text-xs text-gray-400">{childBus?.driverPhone || '+91 98765 43210'}</div>
+                  <div className="text-sm font-semibold text-white">{childBus?.driver || 'Demo Driver 04'}</div>
+                  <div className="text-xs text-gray-400">{childBus?.driverPhone || 'Demo contact (no number)'}</div>
                   <div className="text-xs text-[#00C853] mt-0.5">Safety: {childBus?.safetyScore || 94}% ⭐</div>
                 </div>
               </div>

@@ -1,16 +1,43 @@
-import type { ReactNode } from 'react';
+'use client';
+import { motion } from 'framer-motion';
+import clsx from 'clsx';
 
-interface MetricCardProps { label: string; value: ReactNode; detail: string; icon: ReactNode; tone?: 'green' | 'amber' | 'blue' | 'red' }
-
-const tones = {
-  green: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
-  amber: 'bg-amber-50 text-amber-700 ring-amber-100',
-  blue: 'bg-blue-50 text-blue-700 ring-blue-100',
-  red: 'bg-red-50 text-red-700 ring-red-100',
-};
+interface MetricCardProps {
+  label: string;
+  value: string;
+  detail?: string;
+  icon: string;
+  tone?: 'green' | 'amber' | 'red';
+}
 
 export default function MetricCard({ label, value, detail, icon, tone = 'green' }: MetricCardProps) {
-  return <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm transition-shadow hover:shadow-md">
-    <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-2 text-xl sm:text-2xl font-bold tracking-tight text-slate-950">{value}</p><p className="mt-1 text-xs text-slate-500">{detail}</p></div><span className={`grid h-10 w-10 place-items-center rounded-xl ring-1 ${tones[tone]}`}>{icon}</span></div>
-  </section>;
+  const colorMap: Record<'green' | 'amber' | 'red', string> = {
+    green: 'text-[#00C853] neon-text',
+    amber: 'text-[#FFD700] gold-text',
+    red: 'text-red-400',
+  };
+
+  const bgMap: Record<'green' | 'amber' | 'red', string> = {
+    green: 'glass-green',
+    amber: 'glass-gold',
+    red: 'bg-red-500/10 border border-red-500/20',
+  };
+
+  const subTone = tone === 'green' ? 'green' : tone === 'amber' ? 'amber' : 'red';
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -4 }}
+      className={clsx('rounded-2xl p-4 flex items-center gap-4', bgMap[tone])}
+    >
+      <div className="text-2xl">{icon}</div>
+      <div>
+        <div className={clsx('text-xl font-black', colorMap[subTone])}>{value}</div>
+        <div className="text-xs text-gray-400 mt-0.5">{label}</div>
+        {detail && <div className="text-xs text-gray-500 mt-0.5">{detail}</div>}
+      </div>
+    </motion.div>
+  );
 }

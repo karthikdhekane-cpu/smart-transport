@@ -1,6 +1,5 @@
 'use client';
 
-import React, { useMemo } from 'react';
 import { GPSPosition } from '../../types';
 
 interface BreadcrumbTrailProps {
@@ -20,16 +19,9 @@ export default function BreadcrumbTrail({
     return null;
   }
 
-  // Convert positions to SVG path
-  const pathData = useMemo(() => {
-    if (history.length < 2) return '';
-    
-    return history.map((pos, i) => {
-      const x = pos.lng;
-      const y = pos.lat;
-      return i === 0 ? `M ${x} ${y}` : `L ${x} ${y}`;
-    }).join(' ');
-  }, [history]);
+  const pathData = history.map(({ lng, lat }, index) =>
+    `${index === 0 ? 'M' : 'L'} ${lng} ${lat}`
+  ).join(' ');
 
   return (
     <path

@@ -46,7 +46,7 @@ export default function LostFoundPage() {
   };
 
   return (
-    <DashboardLayout role="student" navItems={navItems} userName="Priya Sharma">
+    <DashboardLayout role="student" navItems={navItems} userName="Demo Student 09">
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>

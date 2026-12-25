@@ -1,192 +1,99 @@
 // Attendance Service - Centralized attendance tracking
-// Handles QR and RFID attendance scanning with duplicate prevention
+// Uses the /api/attendance endpoint for all persistence (Firestore-backed)
 
-import { IAttendanceService, AttendanceRecord, AttendanceStatus, AttendanceType } from '../types/index';
-import { mockAttendanceRecords, generateScanId, getStudentByRollNo } from '../mock/data';
-
-// Storage key
-const STORAGE_KEYS = {
-  ATTENDANCE_RECORDS: 'campbus_attendance_records',
-};
-
-// In-memory storage
-let attendanceRecords: AttendanceRecord[] = [];
-
-// Browser environment check
-const isBrowser = typeof window !== 'undefined' && typeof localStorage !== 'undefined';
-
-// Load from localStorage on init - browser only
-function loadFromStorage() {
-  if (!isBrowser) return;
-
-  try {
-    const stored = localStorage.getItem(STORAGE_KEYS.ATTENDANCE_RECORDS);
-    if (stored) {
-      attendanceRecords = JSON.parse(stored);
-    }
-  } catch (e) {
-    // Silent fail for SSR - use initial data
-  }
-
-  // Initialize with mock data if empty
-  if (attendanceRecords.length === 0) {
-    attendanceRecords = [...mockAttendanceRecords];
-  }
-}
-
-function saveToStorage() {
-  if (!isBrowser) return;
-
-  try {
-    localStorage.setItem(STORAGE_KEYS.ATTENDANCE_RECORDS, JSON.stringify(attendanceRecords));
-  } catch (e) {
-    // Silent fail for SSR
-  }
-}
+import { apiRequest, studentApi } from '@/lib/api-client';
+import { getAttendanceRecords } from './attendanceApi';
+import { IAttendanceService, AttendanceRecord } from '../types/index';
 
 class AttendanceService implements IAttendanceService {
-  constructor() {
-    loadFromStorage();
+  async getAllAttendanceRecords(): Promise<AttendanceRecord[]> {
+    return getAttendanceRecords();
   }
 
-  // === Record Methods ===
-
-  getAllAttendanceRecords(): AttendanceRecord[] {
-    return [...attendanceRecords].sort((a, b) => b.timestamp - a.timestamp);
+  async getAttendanceByBus(busId: string): Promise<AttendanceRecord[]> {
+    const all = await this.getAllAttendanceRecords();
+    return all.filter(r => r.busId === busId);
   }
 
-  getAttendanceByBus(busId: string): AttendanceRecord[] {
-    return this.getAllAttendanceRecords().filter(r => r.busId === busId);
+  async getAttendanceByStudent(studentId: string): Promise<AttendanceRecord[]> {
+    const all = await this.getAllAttendanceRecords();
+    return all.filter(r => r.studentId === studentId);
   }
 
-  getAttendanceByStudent(studentId: string): AttendanceRecord[] {
-    return this.getAllAttendanceRecords().filter(r => r.studentId === studentId);
+  async getAttendanceByTrip(tripId: string): Promise<AttendanceRecord[]> {
+    const all = await this.getAllAttendanceRecords();
+    return all.filter(r => r.tripId === tripId);
   }
 
-  getAttendanceByTrip(tripId: string): AttendanceRecord[] {
-    return this.getAllAttendanceRecords().filter(r => r.tripId === tripId);
-  }
-
-  createAttendanceRecord(record: Omit<AttendanceRecord, 'id' | 'timestamp'>): string {
-    const id = `ATT-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    const newRecord: AttendanceRecord = {
-      ...record,
-      id,
-      timestamp: Date.now(),
-    };
-
-    attendanceRecords.push(newRecord);
-    saveToStorage();
-    return id;
+  async createAttendanceRecord(record: Omit<AttendanceRecord, 'id' | 'timestamp'>): Promise<string> {
+    const { attendance } = await apiRequest<{ attendance: AttendanceRecord }>('/api/attendance', {
+      method: 'POST',
+      body: {
+        studentId: record.studentId,
+        status: record.status,
+        method: record.scannedBy,
+        scanId: record.scanId,
+        stopId: record.stopId,
+        stopName: record.stopName,
+      },
+    });
+    return attendance.id;
   }
 
   checkDuplicateScan(scanId: string): boolean {
-    return attendanceRecords.some(r => r.scanId === scanId);
+    // This check happens server-side in the API
+    // For local UI feedback, we return false (let server handle it)
+    return false;
   }
 
-  // === QR Attendance Methods ===
+  private async submitScan(studentId: string, method: 'qr' | 'rfid', stopId?: string) {
+    const { trip } = await apiRequest<{ trip?: { id: string } }>('/api/attendance');
+    if (!trip?.id) throw new Error('An authorized active trip is required');
+    const event = JSON.stringify([trip.id, studentId, method, stopId ?? '', 'picked_up']);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(event));
+    const scanId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const { attendance } = await apiRequest<{ attendance: AttendanceRecord }>('/api/attendance', {
+      method: 'POST', body: { studentId, status: 'picked_up', method, scanId, stopId },
+    });
+    return { success: true, message: 'Pickup recorded', recordId: attendance.id };
+  }
 
-  processQRScan(data: string): { success: boolean; message: string; recordId?: string } {
+  async processQRScan(data: string) {
+    const match = /^ATTENDANCE:([A-Za-z0-9_-]{1,128}):([A-Za-z0-9_-]{1,128})$/.exec(data);
+    if (!match) return { success: false, message: 'Invalid QR format' };
     try {
-      // Parse QR data - format: "ATTENDANCE:{studentId}:{stopId}"
-      const parts = data.split(':');
-      
-      if (parts.length !== 3 || parts[0] !== 'ATTENDANCE') {
-        return { success: false, message: 'Invalid QR format' };
-      }
-
-      const [, studentId, stopId] = parts;
-      
-      // Get student data
-      const student = getStudentByRollNo(studentId);
-      if (!student) {
-        return { success: false, message: 'Student not found' };
-      }
-
-      // Generate unique scan ID
-      const scanId = generateScanId(student.id, 'qr', stopId);
-      
-      // Check for duplicate
-      if (this.checkDuplicateScan(scanId)) {
-        return { success: false, message: 'Attendance already recorded for this stop' };
-      }
-
-      // Create attendance record
-      const recordId = this.createAttendanceRecord({
-        studentId: student.id,
-        studentName: student.name,
-        rollNo: student.rollNo,
-        busId: student.busId,
-        stopId,
-        stopName: student.stop,
-        status: 'present',
-        scannedBy: 'qr',
-        scanId,
-      });
-
-      return { success: true, message: 'Attendance marked successfully', recordId };
-    } catch (e) {
-      return { success: false, message: 'Error processing QR scan' };
+      return await this.submitScan(match[1], 'qr', match[2]);
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'QR scan failed' };
     }
   }
 
-  // === RFID Attendance Methods ===
-
-  processRFIDScan(tagId: string): { success: boolean; message: string; recordId?: string } {
+  async processRFIDScan(tagId: string) {
+    const match = /^RFID:([A-Za-z0-9_-]{1,120})$/.exec(tagId);
+    if (!match) return { success: false, message: 'Invalid RFID format' };
     try {
-      // Parse RFID data - format: "RFID:{studentRollNo}"
-      const parts = tagId.split(':');
-      
-      if (parts.length !== 2 || parts[0] !== 'RFID') {
-        return { success: false, message: 'Invalid RFID format' };
-      }
-
-      const [, rollNo] = parts;
-      
-      // Get student data
-      const student = getStudentByRollNo(rollNo);
-      if (!student) {
-        return { success: false, message: 'Student not found' };
-      }
-
-      // Generate unique scan ID
-      const scanId = generateScanId(student.id, 'rfid');
-      
-      // Check for duplicate
-      if (this.checkDuplicateScan(scanId)) {
-        return { success: false, message: 'Attendance already recorded' };
-      }
-
-      // Create attendance record
-      const recordId = this.createAttendanceRecord({
-        studentId: student.id,
-        studentName: student.name,
-        rollNo: student.rollNo,
-        busId: student.busId,
-        status: 'present',
-        scannedBy: 'rfid',
-        scanId,
-      });
-
-      return { success: true, message: 'Attendance marked successfully', recordId };
-    } catch (e) {
-      return { success: false, message: 'Error processing RFID scan' };
+      const { students } = await studentApi.getAll();
+      const matches = students.filter((student) => student.rollNo === match[1]);
+      if (matches.length !== 1) return { success: false, message: 'RFID tag has no unique assigned student' };
+      return await this.submitScan(matches[0].id, 'rfid');
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'RFID scan failed' };
     }
   }
 
-  // === Mock Data Helpers ===
+  // === Mock Data Helpers (legacy - should not be used) ===
 
   getMockAttendanceRecords(): AttendanceRecord[] {
-    return [...mockAttendanceRecords];
+    return [];
   }
 
   // Cleanup
   cleanup(): void {
-    attendanceRecords = [];
+    // No-op - server-side only
   }
 }
 
-// Export singleton instance - lazy initialization to avoid SSR issues
+// Export singleton instance
 let attendanceServiceInstance: AttendanceService | null = null;
 
 export const attendanceService = (() => {

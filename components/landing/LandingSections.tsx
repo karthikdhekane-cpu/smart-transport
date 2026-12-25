@@ -398,7 +398,7 @@ export default function LandingSections() {
                   </div>
 
                   <div className="space-y-3">
-                    {[{ name: 'Suresh P', score: 97, bus: 'BUS-03' }, { name: 'Rajesh Kumar', score: 94, bus: 'BUS-01' }, { name: 'Anand R', score: 91, bus: 'BUS-04' }, { name: 'Murugan S', score: 88, bus: 'BUS-02' }].map((driver, i) => (
+                    {[{ name: 'Demo Driver 05', score: 97, bus: 'BUS-03' }, { name: 'Demo Driver 04', score: 94, bus: 'BUS-01' }, { name: 'Demo Driver 01', score: 91, bus: 'BUS-04' }, { name: 'Demo Driver 03', score: 88, bus: 'BUS-02' }].map((driver, i) => (
                       <motion.div
                         key={driver.name}
                         initial={{ opacity: 0, x: -16 }}
