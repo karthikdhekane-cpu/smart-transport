@@ -180,9 +180,10 @@ service cloud.firestore {
     }
 
     match /gpsLocations/{locationId} {
-      allow read: if isAdmin() || assignedDriver(resource.data.busId)
-        || assignedStudent(resource.data.busId)
-        || linkedGpsStudent(resource.data.get('studentId', null), resource.data.busId);
+      allow read: if resource.data.get('source', '') != 'driver-browser'
+        && (isAdmin() || assignedDriver(resource.data.busId)
+          || assignedStudent(resource.data.busId)
+          || linkedGpsStudent(resource.data.get('studentId', null), resource.data.busId));
     }
   }
 }

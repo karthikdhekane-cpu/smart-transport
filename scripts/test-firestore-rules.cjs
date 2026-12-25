@@ -31,7 +31,8 @@ const build = process.argv.includes('--build');
 const api = process.argv.includes('--api');
 const smoke = process.argv.includes('--smoke');
 const e2e = process.argv.includes('--e2e');
-if (api || build || e2e || lint) {
+const manual = process.argv.includes('--manual');
+if (api || build || e2e || lint || manual) {
   for (const path of ['app', 'components', 'features', 'lib', 'public', 'proxy.ts',
     'next.config.js', 'eslint.config.mjs', 'package.json', 'tsconfig.json', 'postcss.config.js', 'tailwind.config.ts']) {
     cpSync(join(root, path), join(workspace, path), {
@@ -78,7 +79,9 @@ function localOptions() {
 const result = spawnSync('firebase', [
   'emulators:exec', '--ui', '--only', 'auth,firestore', '--project', project,
   // Firebase CLI injects its own demo FIREBASE_CONFIG into exec children.
-  e2e ? 'env -u FIREBASE_CONFIG node "$CAMPBUS_RULES_TEST_FILE"' : 'env -u FIREBASE_CONFIG node --test "$CAMPBUS_RULES_TEST_FILE"',
+  manual
+    ? 'env -u FIREBASE_CONFIG node -r sucrase/register/ts "$CAMPBUS_RULES_TEST_FILE" && exec env -u FIREBASE_CONFIG npm run dev -- --hostname 127.0.0.1 --port 3137'
+    : e2e ? 'env -u FIREBASE_CONFIG node "$CAMPBUS_RULES_TEST_FILE"' : 'env -u FIREBASE_CONFIG node --test "$CAMPBUS_RULES_TEST_FILE"',
 ], {
   cwd: workspace,
   stdio: 'inherit',
@@ -87,9 +90,12 @@ const result = spawnSync('firebase', [
     HOME: state,
     XDG_CONFIG_HOME: state,
     CI: 'true',
-    CAMPBUS_RULES_TEST_FILE: join(root, e2e ? 'tests/e2e/run.cjs' : api ? 'tests/api/security.test.cjs' : 'tests/firestore/rules.test.cjs'),
+    CAMPBUS_RULES_TEST_FILE: join(root, manual ? 'scripts/setup-test-users.ts' :
+      e2e ? 'tests/e2e/run.cjs' : api ? 'tests/api/security.test.cjs' : 'tests/firestore/rules.test.cjs'),
     CAMPBUS_PORTAL_SMOKE: smoke ? '1' : '0',
-    ...(smoke || e2e ? { CAMPBUS_LOCAL_EMULATOR_BUILD: '1' } : {}),
+    ...(e2e && process.env.CAMPBUS_E2E_JOURNEY_ONLY === '1' ? { CAMPBUS_E2E_JOURNEY_ONLY: '1' } : {}),
+    ...(e2e && process.env.CAMPBUS_E2E_FILES ? { CAMPBUS_E2E_FILES: process.env.CAMPBUS_E2E_FILES } : {}),
+    ...(smoke || e2e || manual ? { CAMPBUS_LOCAL_EMULATOR_BUILD: '1' } : {}),
     ...((smoke || e2e) ? { CAMPBUS_BROWSER_PATH: process.env.CAMPBUS_BROWSER_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' } : {}),
     NEXT_TELEMETRY_DISABLED: '1',
     FIREBASE_EMULATORS_PATH: process.env.FIREBASE_EMULATORS_PATH ??

@@ -7,7 +7,7 @@ test.describe('Student Portal Sidebar Navigation', () => {
     await page.waitForLoadState('networkidle');
 
     // Click the Notifications link in the sidebar
-    const notificationsLink = page.locator('a[href="/student/notifications"]');
+    const notificationsLink = page.getByRole('navigation', {name:'student navigation'}).getByRole('link', {name:'Notifications', exact:true});
     await expect(notificationsLink).toBeVisible();
     await notificationsLink.click();
 

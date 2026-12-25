@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
+    "demo:start": "node scripts/test-firestore-rules.cjs --manual",
+    "dev:demo": "npm run demo:start",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "node scripts/test-firestore-rules.cjs --lint",
@@ -13,28 +15,18 @@
     "test:portal": "node scripts/test-firestore-rules.cjs --api --smoke"
   },
   "dependencies": {
-    "@tsparticles/react": "^3.0.0",
-    "@tsparticles/slim": "^3.4.0",
     "clsx": "^2.1.1",
-    "date-fns": "^3.6.0",
     "firebase": "12.19.0",
     "firebase-admin": "14.5.1",
     "framer-motion": "^11.18.2",
-    "mapbox-gl": "^3.4.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-hot-toast": "^2.6.0",
-    "react-icons": "^5.6.0",
-    "react-map-gl": "^7.1.7",
-    "recharts": "^2.15.4",
-    "tailwind-merge": "^3.6.0",
-    "tsparticles": "^3.4.0"
+    "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "5.0.0",
     "@playwright/test": "^1.62.1",
-    "@types/mapbox-gl": "^3.4.1",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",

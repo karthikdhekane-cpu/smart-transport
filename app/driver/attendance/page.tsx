@@ -1,141 +1,37 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/layout/DashboardLayout';
+import { usePortalPoll } from '@/components/driver/useDriverData';
+import type { DriverOperations, DriverHistory } from '@/lib/driver-operations';
 import { useAuth } from '@/lib/auth-context';
-import { busApi, tripApi, studentApi } from '@/lib/api-client';
-import { useAttendance } from '@/features/attendance/hooks/useAttendance';
-import { AttendanceRecord } from '@/features/attendance/types';
-
 const navItems = [
-  { href:'/driver',          icon:'🏠', label:'Dashboard' },
-  { href:'/driver/trip',     icon:'🚌', label:'Trip Control' },
+  { href:'/driver', icon:'🏠', label:'Dashboard' },
+  { href:'/driver/trip', icon:'🚌', label:'Trip Control' },
   { href:'/driver/analytics',icon:'📊', label:'My Analytics' },
-  { href:'/driver/safety',   icon:'🛡️', label:'Safety Score' },
+  { href:'/driver/safety', icon:'🛡️', label:'Safety Score' },
   { href:'/driver/trip-history', icon:'📅', label:'Trip History' },
   { href:'/driver/attendance', icon:'📋', label:'Attendance' },
 ];
-
+import { apiRequest } from '@/lib/api-client';
+import { newOperationId } from '@/lib/operation-id';
 export default function AttendancePage() {
-  const { records, recordsByTrip, createRecord, refresh, isLoading } = useAttendance();
-  const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'picked_up' | 'dropped_off'>('all');
-  const [myBus, setMyBus] = useState<any>(null);
-  const [myTrip, setMyTrip] = useState<any>(null);
-  const [driverName, setDriverName] = useState('Driver');
-  const [error, setError] = useState<string | null>(null);
-  const [manualScanResult, setManualScanResult] = useState<{ success: boolean; message: string } | null>(null);
-  const [loadingStudents, setLoadingStudents] = useState(false);
-  const [availableStudents, setAvailableStudents] = useState<any[]>([]);
-  const { currentUser } = useAuth();
-  
-  // Load driver info and attendance
-  useEffect(() => {
-    if (!currentUser) return;
-    const loadData = async () => {
-      try {
-        // Get driver profile
-        const driverRes = await fetch('/api/drivers/me', {
-          headers: { 'Authorization': `Bearer ${await currentUser.getIdToken()}` },
-        });
-        if (driverRes.ok) {
-          const data = await driverRes.json();
-          if (data.driver?.name) {
-            setDriverName(data.driver.name);
-          }
-          if (data.driver?.busId) {
-            const busRes = await busApi.getById(data.driver.busId);
-            if (busRes.bus) {
-              setMyBus(busRes.bus);
-            }
-          }
-        }
-        
-        // Get active trip
-        if (currentUser?.uid) {
-          const tripsRes = await fetch(`/api/trips?driverId=${currentUser.uid}`, {
-            headers: { 'Authorization': `Bearer ${await currentUser.getIdToken()}` },
-          });
-          
-          if (tripsRes.ok) {
-            const tripsData = await tripsRes.json();
-            const activeTrip = tripsData.trips?.find((t: any) => t.status === 'active');
-            if (activeTrip) {
-              setMyTrip(activeTrip);
-            }
-          }
-        }
-        
-        // Load students for this bus
-        {
-          const studentsRes = await fetch(`/api/students`, {
-            headers: { 'Authorization': `Bearer ${await currentUser.getIdToken()}` },
-          });
-          if (studentsRes.ok) {
-            const studentsData = await studentsRes.json();
-            setAvailableStudents(studentsData.students || []);
-          }
-        }
-      } catch (err: any) {
-        console.error('Failed to load attendance data:', err);
-        setError(err.message || 'Failed to load attendance data');
-      }
-    };
-    loadData();
-  }, [currentUser]);
-
-  const filteredRecords = records.filter(record => {
-    const matchesSearch = record.studentName.toLowerCase().includes(search.toLowerCase()) ||
-                          record.studentId.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = filterStatus === 'all' || record.status === filterStatus;
-    return matchesSearch && matchesStatus;
-  });
-
-  const handleManualAttendance = async (studentId: string, status: 'picked_up' | 'dropped_off') => {
-    if (!myTrip) {
-      setManualScanResult({ success: false, message: 'No active trip found' });
-      setTimeout(() => setManualScanResult(null), 3000);
-      return;
-    }
-    
-    try {
-      const scanId = `MANUAL-${studentId}-${myTrip.id}-${Date.now()}`;
-      const result = await createRecord({
-        studentId,
-        status,
-        method: 'manual',
-        scanId,
-      });
-      
-      if (result.success) {
-        setManualScanResult({ success: true, message: 'Attendance recorded successfully' });
-        await refresh();
-      } else {
-        setManualScanResult({ success: false, message: result.error || 'Failed to record attendance' });
-      }
-    } catch (err: any) {
-      setManualScanResult({ success: false, message: err.message || 'Failed to record attendance' });
-    }
-    
-    setTimeout(() => setManualScanResult(null), 3000);
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'picked_up': return 'bg-[#2196F3]/20 text-[#2196F3]';
-      case 'dropped_off': return 'bg-[#00C853]/20 text-[#00C853]';
-      default: return 'bg-white/10 text-gray-400';
-    }
-  };
-
-  const getMethodColor = (method: string) => {
-    switch (method) {
-      case 'qr': return 'text-[#2196F3]';
-      case 'rfid': return 'text-[#FFD700]';
-      case 'manual': return 'text-[#FF5722]';
-      default: return 'text-gray-400';
-    }
-  };
+ const {currentUser}=useAuth();
+ const feed=usePortalPoll<DriverOperations>('/api/driver/operations?view=attendance');
+ const [search,setSearch]=useState(''),[filterStatus,setFilterStatus]=useState<'all'|'picked_up'|'dropped_off'>('all'),[stopId,setStopId]=useState(''),[busy,setBusy]=useState(false);
+ const [manualScanResult,setManualScanResult]=useState<{success:boolean;message:string}|null>(null);
+ const data=feed.data,myBus=data?.bus,myTrip=data?.trip,error=feed.error,isLoading=feed.loading,driverName=currentUser?.displayName||'Driver';
+ const availableStudents=data?.students||[],records=data?.attendance||[];
+ const selected=data?.route?.stops.find(s=>s.id===stopId);
+ const filteredRecords=records.filter(r=>(r.studentName+' '+(r.rollNo||'')).toLowerCase().includes(search.toLowerCase())&&(filterStatus==='all'||r.status===filterStatus));
+ const picked=(id:string)=>records.some(e=>e.studentId===id&&e.status==='picked_up');
+ const dropped=(id:string)=>records.some(e=>e.studentId===id&&e.status==='dropped_off');
+ async function handleManualAttendance(studentId:string,status:'picked_up'|'dropped_off'){
+  if(!myTrip||busy)return;setBusy(true);setManualScanResult(null);
+  try{await apiRequest('/api/attendance',{method:'POST',body:{studentId,tripId:myTrip.id,status,method:'manual',scanId:newOperationId(),...(selected?{stopId:selected.id,stopName:selected.name}:{})}});setManualScanResult({success:true,message:'Attendance recorded successfully'});}
+  catch(e){setManualScanResult({success:false,message:e instanceof Error?e.message:'Attendance not confirmed'})}
+  finally{feed.refresh();setBusy(false)}
+ }
+ const getStatusColor=(status:string)=>status==='picked_up'?'bg-[#2196F3]/20 text-[#2196F3]':'bg-[#00C853]/20 text-[#00C853]';
 
   return (
     <DashboardLayout role="driver" navItems={navItems} userName={driverName}>
@@ -177,7 +73,7 @@ export default function AttendancePage() {
 
         {/* Scan result message */}
         {manualScanResult && (
-          <div className={`p-4 rounded-xl text-sm font-semibold ${manualScanResult.success ? 'glass-green text-[#00C853]' : 'glass-red text-[#FF5722]'}`}>
+          <div role="status" className={`p-4 rounded-xl text-sm font-semibold ${manualScanResult.success ? 'glass-green text-[#00C853]' : 'glass-red text-[#FF5722]'}`}>
             {manualScanResult.message}
           </div>
         )}
@@ -237,11 +133,11 @@ export default function AttendancePage() {
                         <div className="text-xs text-gray-500">{record.studentId}</div>
                       </td>
                       <td className="py-3 px-2 text-gray-400">{record.rollNo}</td>
-                      <td className="py-3 px-2 text-gray-400">{record.busId}</td>
-                      <td className="py-3 px-2 text-gray-400">{record.tripId}</td>
+                      <td className="py-3 px-2 text-gray-400">{myBus?.number||"Unavailable"}</td>
+                      <td className="py-3 px-2 text-gray-400">{myTrip?.id||"Unavailable"}</td>
                       <td className="py-3 px-2 text-gray-400">{record.stopName}</td>
                       <td className="py-3 px-2 text-gray-400">
-                        {new Date(record.timestamp).toLocaleString()}
+                        {record.timestamp?new Date(record.timestamp).toLocaleString():"Unavailable"}
                       </td>
                       <td className="py-3 px-2">
                         <span className={`text-xs px-2 py-1 rounded-full ${getStatusColor(record.status)}`}>
@@ -249,8 +145,8 @@ export default function AttendancePage() {
                         </span>
                       </td>
                       <td className="py-3 px-2">
-                        <span className={`text-xs font-semibold ${getMethodColor(record.scannedBy)}`}>
-                          {record.scannedBy.toUpperCase()}
+                        <span className={`text-xs font-semibold $text-gray-400`}>
+                          Not recorded
                         </span>
                       </td>
                     </tr>
@@ -264,24 +160,25 @@ export default function AttendancePage() {
         {/* Manual attendance test */}
         {myTrip && availableStudents.length > 0 && (
           <div className="glass rounded-2xl p-6">
-            <h3 className="font-bold text-white mb-4">Manual Attendance Test</h3>
+            <h3 className="font-bold text-white mb-4">Manual Attendance</h3>
             <p className="text-xs text-gray-500 mb-3">
-              Create attendance records for real students in Firestore
+              Confirm actual pickup and drop-off only.
             </p>
+            {data?.route?.stops.length?<label className="block text-xs text-gray-400 mb-4">Actual stop <select aria-label="Actual stop" className="glass rounded-xl px-3 py-2" value={selected?.id||''} onChange={e=>setStopId(e.target.value)}><option value="">Not recorded</option>{data.route.stops.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>:null}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {availableStudents.map((student) => (
                 <div key={student.id} className="glass rounded-xl p-3 hover:bg-white/10 transition-colors">
                   <div className="text-sm font-semibold text-white">{student.name} ({student.rollNo})</div>
                   <div className="flex gap-2 mt-2">
                     <button
-                      onClick={() => handleManualAttendance(student.id, 'picked_up')}
-                      className="flex-1 bg-[#00C853]/20 hover:bg-[#00C853]/30 text-[#00C853] font-bold px-3 py-2 rounded-lg text-xs transition-colors"
+                      onClick={() => handleManualAttendance(student.id, 'picked_up')} disabled={busy||picked(student.id)||dropped(student.id)}
+                      className="flex-1 disabled:opacity-50 bg-[#00C853]/20 hover:bg-[#00C853]/30 text-[#00C853] font-bold px-3 py-2 rounded-lg text-xs transition-colors"
                     >
                       Pick Up
                     </button>
                     <button
-                      onClick={() => handleManualAttendance(student.id, 'dropped_off')}
-                      className="flex-1 bg-[#FF5722]/20 hover:bg-[#FF5722]/30 text-[#FF5722] font-bold px-3 py-2 rounded-lg text-xs transition-colors"
+                      onClick={() => handleManualAttendance(student.id, 'dropped_off')} disabled={busy||!picked(student.id)||dropped(student.id)}
+                      className="flex-1 disabled:opacity-50 bg-[#FF5722]/20 hover:bg-[#FF5722]/30 text-[#FF5722] font-bold px-3 py-2 rounded-lg text-xs transition-colors"
                     >
                       Drop Off
                     </button>

@@ -1,60 +1,23 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/layout/DashboardLayout';
-import { busApi, driverApi, routeApi } from '@/lib/api-client';
+import { usePortalPoll } from '@/components/driver/useDriverData';
+import type { DriverOperations, DriverHistory } from '@/lib/driver-operations';
 import { useAuth } from '@/lib/auth-context';
-
 const navItems = [
-  { href:'/driver',          icon:'🏠', label:'Dashboard' },
-  { href:'/driver/trip',     icon:'🚌', label:'Trip Control' },
+  { href:'/driver', icon:'🏠', label:'Dashboard' },
+  { href:'/driver/trip', icon:'🚌', label:'Trip Control' },
   { href:'/driver/analytics',icon:'📊', label:'My Analytics' },
-  { href:'/driver/safety',   icon:'🛡️', label:'Safety Score' },
+  { href:'/driver/safety', icon:'🛡️', label:'Safety Score' },
+  { href:'/driver/trip-history', icon:'📅', label:'Trip History' },
+  { href:'/driver/attendance', icon:'📋', label:'Attendance' },
 ];
-
+import IncidentReporter from '@/components/safety/IncidentReporter';
 export default function DriverSafetyPage() {
-  const [myBus, setMyBus] = useState<any>(null);
-  const [myRoute, setMyRoute] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const { currentUser } = useAuth();
-  
-  // Load driver, bus, and route data
-  useEffect(() => {
-    const loadData = async () => {
-      try {
-        const driverRes = await fetch('/api/drivers/me', {
-          headers: { 'Authorization': `Bearer ${currentUser ? await currentUser.getIdToken() : ''}` },
-        });
-        if (driverRes.ok) {
-          const data = await driverRes.json();
-          
-          if (data.driver?.busId) {
-            const busRes = await busApi.getById(data.driver.busId);
-            if (busRes.bus) {
-              setMyBus(busRes.bus);
-              
-              if (busRes.bus.routeId) {
-                const routeRes = await routeApi.getById(busRes.bus.routeId);
-                if (routeRes.route) {
-                  setMyRoute(routeRes.route);
-                }
-              }
-            }
-          }
-        }
-      } catch (error: any) {
-        console.error('Failed to load driver data:', error);
-        setError(error.message || 'Failed to load data');
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadData();
-  }, [currentUser]);
-  
-  const driverName = myBus ? (myBus.number || 'Bus ' + (myBus.id || '')) : 'Driver';
-  const routeName = myRoute?.name || 'Route N/A';
+ const {currentUser}=useAuth();
+ const feed=usePortalPoll<DriverOperations>('/api/driver/operations');
+ const myBus=feed.data?.bus, myRoute=feed.data?.route, loading=feed.loading, error=feed.error;
+ const driverName=currentUser?.displayName||'Driver', routeName=myRoute?.name||'Route N/A';
 
   return (
     <DashboardLayout role="driver" navItems={navItems} userName={driverName}>
@@ -83,7 +46,7 @@ export default function DriverSafetyPage() {
         <div className="glass rounded-3xl p-8 text-center">
           <p className="text-gray-400 mb-2">Overall Safety Score</p>
           <div className="text-8xl font-black text-[#FFD700]">N/A</div>
-          <p className="text-sm text-gray-500 mt-2">Safety tracking not connected yet</p>
+          <p className="text-sm text-gray-500 mt-2">Not available without verified historical behavior telemetry</p>
         </div>
 
         {/* Real-time safety alerts - Not available */}
@@ -107,6 +70,7 @@ export default function DriverSafetyPage() {
           </div>
         </div>
 
+        <div className="glass rounded-2xl p-6"><h3 className="font-bold mb-4">Measured GPS information</h3><p className="text-sm text-gray-500">GPS sample: {feed.data?.lastFixAt?new Date(feed.data.lastFixAt).toLocaleTimeString():'Unavailable'}</p><p className="text-sm text-gray-500">Estimated motion speed: {feed.data?.speedKmh!=null?feed.data.speedKmh+' km/h':'Unavailable'}</p><p className="text-xs text-gray-600">GPS-derived speed is not a vehicle speedometer.</p></div>
         {/* Score Breakdown (N/A) */}
         <div className="glass rounded-2xl p-6">
           <h3 className="font-bold mb-4">Score Breakdown</h3>
@@ -149,6 +113,7 @@ export default function DriverSafetyPage() {
             ))}
           </div>
         </div>
+        <IncidentReporter/>
       </div>
     </DashboardLayout>
   );

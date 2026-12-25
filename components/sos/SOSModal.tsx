@@ -1,178 +1,150 @@
 'use client';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { stopSosAlarm } from '@/lib/sosAlarm';
+import { apiRequest } from '@/lib/api-client';
+import { newOperationId } from '@/lib/operation-id';
+import type { SafetyIncident } from '@/lib/safety-incidents';
 
 interface SOSModalProps {
   onDismiss: () => void;
   userName?: string;
   busId?: string;
   location?: string;
+  soundAvailable?: boolean;
 }
 
-const CONTACTS = [
-  { name: 'College Security',  phone: 'Demo contact (no number)',     icon: '🏫' },
-  { name: 'Transport Office',  phone: 'Demo contact (no number)',     icon: '🚌' },
-  { name: 'Police Control',    phone: 'Demo contact (no number)',             icon: '👮' },
-  { name: 'Emergency Contact', phone: 'Demo contact (no number)', icon: '👨‍👩‍👧' },
-];
-
-type Phase = 'active' | 'responding' | 'confirming' | 'resolving' | 'resolved';
+type Phase = 'active' | 'confirming' | 'stopped';
 
 export default function SOSModal({
   onDismiss,
-  userName = 'Demo Student 09',
-  busId = 'BUS-01',
-  location = 'Town Hall Stop',
+  userName,
+  busId,
+  location,
+  soundAvailable = true,
 }: SOSModalProps) {
-  const [elapsed, setElapsed]       = useState(0);
-  const [contactIdx, setContactIdx] = useState(0);
-  const [phase, setPhase]           = useState<Phase>('active');
-  const [muted, setMuted]           = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [phase, setPhase] = useState<Phase>('active');
+  const [muted, setMuted] = useState(!soundAvailable);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [incident, setIncident] = useState<SafetyIncident | null>(null);
+  const [error, setError] = useState('');
+  const attempt = useRef<string | null>(null);
+  const submitting = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (phase === 'resolving' || phase === 'resolved' || phase === 'confirming') return;
-    const t  = setInterval(() => setElapsed(p => p + 1), 1000);
-    const c1 = setTimeout(() => setContactIdx(1), 1200);
-    const c2 = setTimeout(() => setContactIdx(2), 2800);
-    const c3 = setTimeout(() => setContactIdx(3), 4500);
-    const p1 = setTimeout(() => setPhase(prev => prev === 'active' ? 'responding' : prev), 6000);
-    return () => { clearInterval(t); clearTimeout(c1); clearTimeout(c2); clearTimeout(c3); clearTimeout(p1); };
-  }, [phase]);
+    heading.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (phase === 'stopped') {
+      const timer = setTimeout(onDismiss, 2000);
+      return () => clearTimeout(timer);
+    }
+    const timer = setInterval(() => setElapsed(value => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, [phase,onDismiss]);
 
-  const handleMute           = useCallback(() => { setMuted(true); stopSosAlarm(); }, []);
-  const handleCancelRequest  = useCallback(() => setPhase('confirming'), []);
-  const handleContinue       = useCallback(() => setPhase(elapsed >= 6 ? 'responding' : 'active'), [elapsed]);
-  const handleConfirmedCancel = useCallback(() => {
-    stopSosAlarm(); setMuted(true); setPhase('resolving');
-    setTimeout(() => { setPhase('resolved'); setTimeout(onDismiss, 2000); }, 500);
-  }, [onDismiss]);
+  // Read only this reporter's saved incident; never advance status on a timer.
+  useEffect(() => {
+    if (!incident?.id || phase === 'stopped') return;
+    let alive = true;
+    const refresh = async () => {
+      try {
+        const result = await apiRequest<{incidents:SafetyIncident[]}>('/api/safety/incidents');
+        const current = result.incidents.find(item => item.id === incident.id);
+        if (alive && current) setIncident(current);
+      } catch { /* Keep last confirmed status; never invent an acknowledgement. */ }
+    };
+    const timer = setInterval(refresh, 10000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [incident?.id,phase]);
 
-  const fmt = (s: number) =>
-    `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`;
-
-  /* ── RESOLVED ── */
-  if (phase === 'resolved') {
-    return (
-      <div className="sos-overlay">
-        <div className="sos-resolved-card">
-          <div className="sos-check">✓</div>
-          <h2 className="sos-resolved-title">SOS Demonstration Ended</h2>
-          <p className="sos-resolved-sub">The local alarm and simulated alert have ended.</p>
-          <p className="sos-resolved-hint">Closing automatically…</p>
-        </div>
-        <style>{SOS_STYLES}</style>
-      </div>
-    );
+  const handleMute = useCallback(() => {
+    stopSosAlarm();
+    try { navigator.vibrate?.(0); } catch {}
+    setMuted(true);
+  }, []);
+  const handleConfirmedCancel = () => { handleMute(); setPhase('stopped'); };
+  const handleCancelRequest = () => { if (!submitting.current) setPhase('confirming'); };
+  const fmt = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2,'0')}:${String(seconds % 60).padStart(2,'0')}`;
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (submitting.current || incident || !message.trim()) return;
+    submitting.current = true;
+    setBusy(true); setError('');
+    attempt.current ??= newOperationId();
+    try {
+      const result = await apiRequest<{incident:SafetyIncident}>('/api/safety/incidents', {
+        method:'POST',body:{requestId:attempt.current,message:message.trim()},
+      });
+      setIncident(result.incident);
+    } catch (failure) {
+      setError('Report not confirmed. Retry if connected. ' + (failure instanceof Error ? failure.message : ''));
+    } finally { submitting.current = false; setBusy(false); }
   }
 
-  return (
-    <div className="sos-overlay">
-      {/* Ambient pulse */}
-      {phase !== 'confirming' && phase !== 'resolving' && (
-        <div className="sos-ambient" />
-      )}
-
-      {/* ── MODAL WRAPPER: fixed height, flex column ── */}
-      <div className="sos-modal" style={{opacity: phase === 'resolving' ? 0.5 : 1}}>
-
-        {/* HEADER */}
-        <div className="sos-header">
-          <div className="sos-icon-wrap">
-            <div className="sos-ring sos-ring-1" />
-            <div className="sos-ring sos-ring-2" />
-            <div className="sos-icon-btn">SOS</div>
-          </div>
-          <h2 className="sos-title">SOS Demonstration Active</h2>
-          <p className="sos-subtitle">This is a simulation. For real emergencies, contact local emergency services directly.</p>
-          <div className="sos-timer">
-            <span className="sos-timer-dot" />
-            <span className="sos-timer-text">{fmt(elapsed)}</span>
-            <span className="sos-timer-label">elapsed</span>
-          </div>
-        </div>
-
-        {/* SCROLLABLE BODY */}
-        <div className="sos-body">
-          {/* Info */}
-          <div className="sos-info-row">
-            {[{label:'Student',value:userName,icon:'👤'},{label:'Bus',value:busId,icon:'🚌'},{label:'Location',value:location,icon:'📍'}].map(i => (
-              <div key={i.label} className="sos-info-cell">
-                <span className="sos-info-icon">{i.icon}</span>
-                <span className="sos-info-value">{i.value}</span>
-                <span className="sos-info-label">{i.label}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Contacts */}
-          <div className="sos-contacts">
-            <p className="sos-contacts-heading">Simulated Contact Notifications</p>
-            {CONTACTS.map((c, i) => (
-              <div key={c.name} className={`sos-contact ${i <= contactIdx ? 'sos-contact--active' : ''}`}>
-                <span className="sos-contact-icon">{c.icon}</span>
-                <div className="sos-contact-info">
-                  <span className="sos-contact-name">{c.name}</span>
-                  <span className="sos-contact-phone">{c.phone}</span>
-                </div>
-                <span className="sos-contact-status">
-                  {i <= contactIdx ? (i < contactIdx ? '✓ Simulated' : 'Simulating…') : 'Pending'}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {/* Status */}
-          <div className={`sos-status ${phase === 'responding' ? 'sos-status--ok' : ''}`}>
-            {phase === 'responding'
-              ? '✅ Simulated response complete'
-              : 'Simulating an emergency response…'}
-          </div>
-        </div>
-
-        {/* FOOTER — always rendered, never conditional */}
-        <div className="sos-footer">
-          <button
-            className="sos-btn-stop"
-            onClick={handleCancelRequest}
-            disabled={phase === 'resolving'}
-          >
-            🛑 Stop Emergency Alert
-          </button>
-          <button
-            className="sos-btn-mute"
-            onClick={handleMute}
-            disabled={muted || phase === 'resolving'}
-          >
-            {muted ? '🔇 Alarm Muted' : '🔇 Mute Alarm Only'}
-          </button>
-          <p className="sos-footer-hint">
-            Stopping the demo ends the local alarm.
-          </p>
-        </div>
-
+  if (phase === 'stopped') return createPortal(
+    <div className="sos-overlay" role="dialog" aria-modal="true" aria-labelledby="sos-ended-title">
+      <div className="sos-resolved-card">
+        <div className="sos-check">✓</div>
+        <h2 id="sos-ended-title" className="sos-resolved-title">Local SOS Alarm Stopped</h2>
+        <p className="sos-resolved-sub">{incident ? 'Your saved incident remains in the administrator inbox; stopping the alarm does not resolve it.' : 'The local alarm has ended. No incident report was confirmed.'}</p>
+        <p className="sos-resolved-hint">Closing automatically…</p>
       </div>
-
-      {/* CONFIRMATION OVERLAY */}
-      {phase === 'confirming' && (
-        <div className="sos-confirm-overlay">
-          <div className="sos-confirm-card">
-            <div className="sos-confirm-icon">⚠️</div>
-            <h3 className="sos-confirm-title">Stop Emergency Alert?</h3>
-            <p className="sos-confirm-body">
-              This will stop the local alarm and end the demonstration.
-            </p>
-            <button className="sos-confirm-safe" onClick={handleConfirmedCancel}>
-              ✅ Yes, I&apos;m Safe — Stop Alert
-            </button>
-            <button className="sos-confirm-continue" onClick={handleContinue}>
-              🚨 Continue Demonstration
-            </button>
-          </div>
-        </div>
-      )}
-
       <style>{SOS_STYLES}</style>
-    </div>
+    </div>, document.body
+  );
+
+  return createPortal(
+    <div className="sos-overlay" role="dialog" aria-modal="true" aria-labelledby="sos-modal-title" onKeyDown={event=>{
+      if (event.key === 'Escape') { event.preventDefault(); if (phase==='confirming') setPhase('active'); else handleCancelRequest(); }
+    }}>
+      {phase !== 'confirming' && <div className="sos-ambient" />}
+      <div className="sos-modal">
+        <div className="sos-header">
+          <div className="sos-icon-wrap"><div className="sos-ring sos-ring-1"/><div className="sos-ring sos-ring-2"/><div className="sos-icon-btn">SOS</div></div>
+          <h2 ref={heading} tabIndex={-1} id="sos-modal-title" className="sos-title">SOS Active</h2>
+          <p className="sos-subtitle">Local alarm. In immediate danger contact emergency services directly.</p>
+          <div className="sos-timer"><span className="sos-timer-dot"/><span className="sos-timer-text">{fmt(elapsed)}</span><span className="sos-timer-label">elapsed</span></div>
+        </div>
+        <div className="sos-body">
+          <div className="sos-info-row">
+            {[{label:'Reporter',value:incident?.reporterName ?? userName ?? 'Current user',icon:'👤'},{label:'Bus',value:busId ?? 'Not available',icon:'🚌'},{label:'Location',value:location ?? 'Not verified',icon:'📍'}].map(info=>
+              <div key={info.label} className="sos-info-cell"><span className="sos-info-icon">{info.icon}</span><span className="sos-info-value" title={info.value}>{info.value}</span><span className="sos-info-label">{info.label}</span></div>
+            )}
+          </div>
+          <div className="sos-contacts">
+            <p className="sos-contacts-heading">Emergency incident report</p>
+            <div className="sos-contact sos-contact--active"><span className="sos-contact-icon">🏫</span><div className="sos-contact-info"><span className="sos-contact-name">College Transport Administrator</span><span className="sos-contact-phone">CampBus incident inbox</span></div><span className="sos-contact-status">{incident ? incident.status : 'Not submitted'}</span></div>
+            <div className="sos-contact sos-contact--active"><span className="sos-contact-icon">🚨</span><div className="sos-contact-info"><span className="sos-contact-name">Emergency Services</span><span className="sos-contact-phone">Contact directly in immediate danger</span></div><span className="sos-contact-status">Not contacted</span></div>
+            {!incident && <form className="sos-report-form" onSubmit={submit}>
+              <label htmlFor="sos-modal-message">Describe the incident</label>
+              <textarea id="sos-modal-message" value={message} disabled={busy} onChange={event=>{setMessage(event.target.value);setError('');}} required maxLength={500} rows={2} placeholder="What happened and where help is needed?"/>
+              <button className="sos-btn-stop" type="submit" disabled={busy||!message.trim()}>{busy?'Sending…':'Send SOS report'}</button>
+            </form>}
+            {error && <p role="alert" className="sos-status">{error}</p>}
+          </div>
+          <div role="status" className={`sos-status ${incident?'sos-status--ok':''}`}>{incident ? 'Report saved to the administrator inbox. Status: '+incident.status+'. This does not guarantee a response.' : 'No incident submitted. Send a report if you need administrator review.'}</div>
+        </div>
+        <div className="sos-footer">
+          <button className="sos-btn-stop" onClick={handleCancelRequest} disabled={busy}>🛑 Stop Emergency Alert</button>
+          <button className="sos-btn-mute" onClick={handleMute} disabled={muted}>{muted?'🔇 Alarm Muted':'🔇 Mute Alarm Only'}</button>
+          <p className="sos-footer-hint">Stopping the local alarm does not cancel or resolve a submitted report.</p>
+        </div>
+      </div>
+      {phase==='confirming'&&<div className="sos-confirm-overlay" role="alertdialog" aria-labelledby="sos-confirm-title">
+        <div className="sos-confirm-card">
+          <div className="sos-confirm-icon">⚠️</div>
+          <h3 id="sos-confirm-title" className="sos-confirm-title">Stop Emergency Alert?</h3>
+          <p className="sos-confirm-body">This will stop the local alarm. Any submitted report remains with the administrator.</p>
+          <button className="sos-confirm-safe" onClick={handleConfirmedCancel}>✅ Yes, Stop Local Alarm</button>
+          <button className="sos-confirm-continue" onClick={()=>setPhase('active')}>🚨 Continue Alert</button>
+        </div>
+      </div>}
+      <style>{SOS_STYLES}</style>
+    </div>, document.body
   );
 }
 
@@ -335,6 +307,9 @@ const SOS_STYLES = `
     color: #86efac;
   }
 
+  .sos-report-form { color:#fff; margin-top:12px; font-size:12px; }
+  .sos-report-form label { display:block; margin-bottom:5px; }
+  .sos-report-form textarea { width:100%; background:#210d0d; border:1px solid rgba(239,68,68,0.35); border-radius:10px; color:white; padding:8px; margin-bottom:6px; resize:vertical; }
   /* FOOTER — flex-shrink:0 ensures it never gets squished */
   .sos-footer {
     flex-shrink: 0;

@@ -1,0 +1,68 @@
+import { expect, test } from './fixtures';
+
+test('driver history and analytics use the recorded trip and attendance, not sample metrics', async ({page}) => {
+  test.setTimeout(90_000);
+  await page.goto('/driver/trip');
+  await page.getByRole('button',{name:'Start Trip',exact:true}).click();
+  await expect(page.getByRole('button',{name:'End Trip',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Share location',exact:true})).toBeVisible();
+  await page.goto('/driver/attendance');
+  await expect(page.getByRole('heading',{name:/Attendance Records/})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Drop Off',exact:true})).toBeDisabled();
+  await page.getByRole('button',{name:'Pick Up',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Drop Off',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Drop Off',exact:true}).click();
+  await expect(page.getByRole('cell').filter({hasText:'DROPPED OFF'})).toBeVisible();
+  await page.goto('/driver/trip');
+  await page.getByRole('button',{name:'End Trip',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Start Trip',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Share location',exact:true})).toHaveCount(0);
+  await page.goto('/driver/trip-history');
+  const recorded=page.getByTestId('recorded-trip').filter({hasText:'Completed'}).first();
+  await expect(recorded.getByTestId('trip-pickups')).toHaveText('1');
+  await expect(recorded.getByTestId('trip-dropoffs')).toHaveText('1');
+  await page.goto('/driver/analytics');
+  await expect(page.getByTestId('analytics-trip-count')).toHaveText(/^[1-9]\d*$/);
+  await expect(page.getByText('Weekly Safety Score',{exact:true})).toBeVisible();
+  await expect(page.getByText('Weekly analytics data not connected yet')).toBeVisible();
+  await page.goto('/driver/safety');
+  await expect(page.getByText(/Estimated motion speed: Unavailable/)).toBeVisible();
+});
+
+test('safety report is persisted, only the owner and admin may read it, and status syncs', async ({page,request})=>{
+  test.setTimeout(90_000);
+  const accounts=JSON.parse(process.env.CAMPBUS_E2E_ACCOUNTS || '{}');
+  const signIn=async(role:string)=>{
+    const account=accounts[role];
+    const response=await request.post('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{data:{email:account.email,password:account.password,returnSecureToken:true}});
+    expect(response.ok()).toBeTruthy();
+    return {Authorization:'Bearer '+(await response.json()).idToken};
+  };
+  const endpoint='http://127.0.0.1:3137/api/safety/incidents';
+  const missing=await request.get(endpoint);
+  expect(missing.status()).toBe(401);
+  const [student,driver,admin,parent]=await Promise.all(['student','driver','admin','parent'].map(signIn));
+  await page.goto('/student/safety');
+  const message='Synthetic isolated-emulator report '+Date.now();
+  await page.getByLabel('Describe the incident').fill(message);
+  const saved=page.waitForResponse(response=>response.url()===endpoint&&response.request().method()==='POST');
+  await page.getByRole('button',{name:'Send SOS report'}).click();
+  const response=await saved;
+  expect(response.status()).toBe(201);
+  const {incident}=await response.json();
+  expect(incident.reporterRole).toBe('student');
+  await expect(page.getByText(message,{exact:true})).toBeVisible();
+  const own=await request.get(endpoint,{headers:student});
+  expect((await own.json()).incidents.some((item:{id:string})=>item.id===incident.id)).toBeTruthy();
+  const other=await request.get(endpoint,{headers:driver});
+  expect((await other.json()).incidents.some((item:{id:string})=>item.id===incident.id)).toBeFalsy();
+  expect((await request.get(endpoint,{headers:parent})).status()).toBe(403);
+  expect((await request.put(endpoint,{headers:student,data:{id:incident.id,status:'resolved'}})).status()).toBe(403);
+  const list=await request.get(endpoint,{headers:admin});
+  expect((await list.json()).incidents.some((item:{id:string})=>item.id===incident.id)).toBeTruthy();
+  expect((await request.put(endpoint,{headers:admin,data:{id:incident.id,status:'acknowledged'}})).status()).toBe(200);
+  await expect(page.getByText('Status: acknowledged')).toBeVisible({timeout:20_000});
+  expect((await request.put(endpoint,{headers:admin,data:{id:incident.id,status:'resolved'}})).status()).toBe(200);
+  await expect(page.getByText('Status: resolved')).toBeVisible({timeout:20_000});
+  expect((await request.put(endpoint,{headers:admin,data:{id:incident.id,status:'acknowledged'}})).status()).toBe(409);
+});

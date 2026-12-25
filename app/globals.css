@@ -2,7 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,300&display=swap');
 
 /* ── LIGHT PREMIUM PALETTE ── */
 :root {
@@ -781,3 +780,63 @@ html {
   transform-origin: left;
   transition: transform 0.1s linear;
 }
+
+/* Mobile: no constant compositor effects or blur on operational panels. */
+@media (max-width: 767px) {
+  html { scroll-behavior: auto; }
+  .glass, .glass-dark, .glass-g, .glass-gold, .glass-red, .glass-green, .navbar-float {
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  .hover-card:hover { transform:none; }
+  .app-page-header > * { min-width:0; }
+  header, main { min-width:0; }
+}
+
+/* Match the original translucent dashboard shell while avoiding mobile compositor blur. */
+@media (max-width: 767px) {
+  .dashboard-shell > aside, .dashboard-shell header {
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* Mobile landing reveals are progressive enhancement: page content must be
+ * readable on first paint, before the animation bundle finishes hydrating. */
+@media (max-width: 767px) {
+  [data-landing-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+    rotate: none !important;
+  }
+  [data-landing-chart-bar] {
+    height: var(--landing-preview-height) !important;
+  }
+}
+
+/* Keep admin category flyouts out of the sidebar's scrolling layout. */
+@keyframes admin-sidebar-flyout-in {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.admin-sidebar-flyout { animation: admin-sidebar-flyout-in 140ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .admin-sidebar-flyout { animation: none; }
+}
+
+/* Operational action buttons: keep landing and sign-in animation/layout intact. */
+.dashboard-shell .btn-primary,
+.dashboard-shell .btn-portal-secondary,
+.dashboard-shell .btn-portal-resolve {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-height:44px; max-width:100%; padding:11px 17px; border-radius:12px;
+  font-size:14px; font-weight:600; line-height:1.35; text-align:center;
+}
+.dashboard-shell .btn-primary { background:#047857; color:#ffffff !important; box-shadow:0 1px 3px rgba(4,120,87,.16); }
+.dashboard-shell .btn-primary:hover { background:#065f46; }
+.dashboard-shell .btn-portal-secondary { background:#fff; color:#334155; border:1px solid #cbd5e1; }
+.dashboard-shell .btn-portal-secondary:hover { background:#f1f5f9; }
+.dashboard-shell .btn-portal-resolve { background:#fff; color:#b91c1c; border:1px solid #fecaca; }
+.dashboard-shell .btn-portal-resolve:hover { background:#fef2f2; }
+.dashboard-shell :is(.btn-primary,.btn-portal-secondary,.btn-portal-resolve):focus-visible { outline:2px solid #059669; outline-offset:3px; }
+.dashboard-shell :is(.btn-primary,.btn-portal-secondary,.btn-portal-resolve):disabled { background:#e2e8f0; color:#64748b!important; border-color:#e2e8f0; opacity:1; box-shadow:none; transform:none; cursor:not-allowed; }

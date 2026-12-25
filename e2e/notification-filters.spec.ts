@@ -1,95 +1,14 @@
-import { test, expect } from './fixtures';
-
-test.describe('Notification Filters', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/student/notifications');
-    await page.waitForLoadState('networkidle');
-  });
-
-  test('should display all filter buttons', async ({ page }) => {
-    const filters = [
-      'unread',
-      'BUS APPROACHING',
-      'BUS ARRIVING',
-      'BUS ARRIVED',
-      'BUS DEPARTED',
-      'BUS DELAYED',
-      'ETA CHANGED',
-      'TRAFFIC DELAY',
-      'TRIP STARTED',
-      'TRIP COMPLETED',
-      'ROUTE CHANGED',
-      'SYSTEM',
-    ];
-
-    for (const filter of filters) {
-      const filterButton = page.locator(`button:has-text("${filter.replace('_', ' ')}")`);
-      await expect(filterButton).toBeVisible();
-    }
-    
-    // Check "all" filter separately with exact match to avoid strict mode
-    await expect(page.locator('button').filter({ hasText: /^all$/i })).toBeVisible();
-  });
-
-  test('should filter by ROUTE_CHANGED', async ({ page }) => {
-    // First generate a route change notification
-    await page.goto('/student/eta');
-    await page.waitForLoadState('networkidle');
-    
-    // Initialize route state
-    await page.locator('button:has-text("Back to Route A")').click();
-    await page.locator('button:has-text("Change to Route B")').click();
-
-    // Navigate to notifications
-    await page.goto('/student/notifications');
-    await page.waitForLoadState('networkidle');
-
-    // Click "all" filter first to ensure notification is visible
-    await page.locator('button').filter({ hasText: /^all$/i }).click();
-    await page.waitForTimeout(3000);
-
-    // Click ROUTE_CHANGED filter
-    const routeChangedFilter = page.locator('button:has-text("ROUTE CHANGED")');
-    await routeChangedFilter.click();
-
-    // Verify route change notification is visible
-    await expect(page.locator('span:has-text("Route Changed")')).toBeVisible();
-  });
-
-  test('should filter by unread notifications', async ({ page }) => {
-    // Generate a notification
-    await page.goto('/student/eta');
-    await page.waitForLoadState('networkidle');
-    
-    // Initialize route state
-    await page.locator('button:has-text("Back to Route A")').click();
-    await page.locator('button:has-text("Change to Route B")').click();
-
-    // Navigate to notifications
-    await page.goto('/student/notifications');
-    await page.waitForLoadState('networkidle');
-
-    // Click "all" filter first to ensure notification is visible
-    await page.locator('button').filter({ hasText: /^all$/i }).click();
-    await page.waitForTimeout(3000);
-
-    // Click unread filter
-    const unreadFilter = page.locator('button:has-text("unread")');
-    await unreadFilter.click();
-
-    // Verify unread notification is visible
-    await expect(page.locator('span:has-text("Route Changed")')).toBeVisible();
-  });
-
-  test('should filter by all notifications', async ({ page }) => {
-    await page.goto('/student/notifications');
-    await page.waitForLoadState('networkidle');
-
-    // Click all filter (use exact match to avoid strict mode)
-    const allFilter = page.locator('button').filter({ hasText: /^all$/i });
-    await allFilter.click();
-
-    // Verify filter is active (green background)
-    await expect(allFilter).toHaveClass(/bg-\[#00C853\]/);
-  });
+import { test,expect } from './fixtures';
+import { attendanceTrip } from './live-notification-fixtures';
+test('filters show real attendance notifications instead of simulated ETA alerts',async({browser,page})=>{
+  test.setTimeout(180000);
+  await attendanceTrip(browser);await page.goto('/student/notifications');
+  const filters=page.getByLabel('Notification filters'),inbox=page.getByRole('list',{name:'Live notifications'});
+  for(const filter of ['All','Unread','Pickup','Drop-off','Announcements','Lost & Found']) await expect(filters.getByRole('button',{name:filter,exact:true})).toBeVisible();
+  await filters.getByRole('button',{name:'Pickup'}).click();
+  await expect(inbox.getByRole('heading',{name:'Student Picked Up',exact:true}).first()).toBeVisible({timeout:20000});
+  await expect(inbox.getByRole('heading',{name:'Student Dropped Off',exact:true})).toHaveCount(0);
+  await filters.getByRole('button',{name:'Drop-off'}).click();
+  await expect(inbox.getByRole('heading',{name:'Student Dropped Off',exact:true}).first()).toBeVisible();
+  await expect(inbox.getByRole('heading',{name:'Student Picked Up',exact:true})).toHaveCount(0);
 });

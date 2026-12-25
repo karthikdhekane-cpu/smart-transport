@@ -59,6 +59,7 @@ const fixtures = {
   'busSeatAvailability/b-a': { available: 1 },
   'gpsLocations/g-a': { studentId: 's-a', busId: 'b-a' },
   'gpsLocations/g-b': { studentId: 's-b', busId: 'b-b' },
+  'gpsLocations/latest-b-a': { busId: 'b-a', source: 'driver-browser' },
   'gpsLocations/bus-only': { busId: 'b-a' },
   'gpsLocations/mismatched': { studentId: 's-a', busId: 'b-b' },
   'unknown/private': { fixture: true },
@@ -345,5 +346,22 @@ test('38 system logs, GPS writes and maintenance have appropriate restrictions',
   await denyRead('driver-a', 'activityLogs/log-a');
   await denied(write('admin', 'activityLogs/new', { event: 'synthetic' }));
   await denied(write('admin', 'gpsLocations/new', { busId: 'b-a' }));
+  for (const user of [null, 'admin', 'driver-a', 'student-a', 'student-b', 'parent-a']) {
+    await denyRead(user, 'gpsLocations/latest-b-a');
+    await denied(write(user, 'gpsLocations/forged', { busId: 'b-a', source: 'driver-browser' }));
+    await denied(update(user, 'gpsLocations/latest-b-a', { lat: 1 }));
+  }
   await denyRead('driver-b', 'maintenances/maintenance-a');
+});
+
+test('39 new server-mediated portal records deny direct SDK access and tampering', async () => {
+  const records = ['etaPreferences/student-a', 'lostFoundReports/item-a', 'portalNotifications/notice-a',
+    'notificationReceipts/receipt-a', 'safetyIncidents/incident-a', 'supportThreads/student-a',
+    'supportThreads/student-a/messages/message-a', 'maintenanceRecords/record-a', 'routeSchedules/schedule-a'];
+  for (const user of [null, 'admin', 'driver-a', 'student-a', 'parent-a']) {
+    for (const path of records) {
+      await denyRead(user, path);
+      await denied(write(user, path, { ownerUid: 'student-a', fabricated: true }));
+    }
+  }
 });

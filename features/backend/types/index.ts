@@ -20,6 +20,8 @@ export interface Student extends BaseEntity {
   rollNo: string;
   name: string;
   busId: string;
+  pickupRouteId?: string | null;
+  pickupStopId?: string | null;
 }
 
 export interface Parent extends BaseEntity {
@@ -35,6 +37,11 @@ export interface Driver extends BaseEntity {
   safetyScore: number;
   totalTrips: number;
   busId?: string;
+  dutyStatus?:'driving'|'idle'|'break';
+  dutyTripId?:string|null;
+  dutyBusId?:string;
+  availabilityPreference?:'available'|'unavailable';
+  dutyUpdatedAt?:number;
 }
 
 export interface Bus extends BaseEntity {

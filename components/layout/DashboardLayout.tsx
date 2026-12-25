@@ -1,12 +1,14 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import DashboardBg from '@/components/ui/DashboardBg';
-import { notificationService } from '@/features/notifications';
+import AdminSidebarNavigation from '@/components/admin/AdminSidebarNavigation';
+import { useLiveNotifications } from '@/features/notifications/live/useLiveNotifications';
 import { useAuth } from '@/lib/auth-context';
 import { signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
+import { beginPortalSignOut, clearPortalSession, readPortalSession, finishPortalSignOut } from '@/lib/portal-session';
 
 interface NavItem { href: string; icon: string; label: string }
 interface DashboardLayoutProps {
@@ -18,43 +20,39 @@ interface DashboardLayoutProps {
 
 const roleColors = { student: '#059669', driver: '#d97706', admin: '#3b82f6', parent: '#9C27B0' };
 const roleIcons  = { student: '🎓', driver: '🚌', admin: '⚙️', parent: '👨‍👩‍👧' };
+// Keep the original visual clock without re-rendering the entire dashboard each second.
+function PortalClock({ connected }: { connected: boolean }) {
+  const [clock, setClock] = useState('');
+  useEffect(() => {
+    const update = () => setClock(new Date().toLocaleTimeString());
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <span className="text-xs text-[#64748b] font-medium">{connected ? 'Live' : 'Verifying session'}{clock ? ' · ' + clock : ''}</span>;
+}
 
-export default function DashboardLayout({ children, role, navItems, userName = 'User' }: DashboardLayoutProps) {
+const notificationAppearance = (type:string) => {
+  if (type === 'STUDENT_PICKED_UP') return {icon:'🚌',color:'text-[#059669]'};
+  if (type === 'STUDENT_DROPPED_OFF') return {icon:'✓',color:'text-[#059669]'};
+  if (type === 'ADMIN_BROADCAST') return {icon:'📢',color:'text-[#d97706]'};
+  if (type === 'LOST_FOUND_UPDATE') return {icon:'📦',color:'text-[#3b82f6]'};
+  return {icon:'🔔',color:'text-[#0f172a]'};
+};
+
+export default function DashboardLayout({ children, role, navItems }: DashboardLayoutProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [clock, setClock] = useState<string>();
   const [redirecting, setRedirecting] = useState(false);
+  const [logoutError,setLogoutError] = useState<string|null>(null);
+  const [signingOutNow,setSigningOutNow] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const signingOut = useRef(false);
   const color = roleColors[role];
-  const { role: userRole, roleLoaded, idToken } = useAuth();
-
-  useEffect(() => {
-    const updateClock = () => setClock(new Date().toLocaleTimeString());
-    updateClock();
-    const timer = window.setInterval(updateClock, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  // Load unread count from notification service
-  useEffect(() => {
-    const loadUnreadCount = () => {
-      const unread = notificationService.getUnreadNotifications();
-      setUnreadCount(unread.length);
-    };
-
-    loadUnreadCount();
-
-    // Note: In a real implementation, we'd subscribe to notification changes
-    // For now, we'll use polling or manual updates
-
-    return () => {
-      // Cleanup
-    };
-  }, []);
+  const { role: userRole, displayName, roleLoaded, idToken, authError, retryVerification } = useAuth();
+  const visibleName = displayName || role[0].toUpperCase() + role.slice(1);
+  const { items, loading: notificationsLoading, error: notificationsError, unreadCount, mark, markAll } = useLiveNotifications(role, notificationsOpen);
 
   // Close notifications when clicking outside
   useEffect(() => {
@@ -92,29 +90,51 @@ export default function DashboardLayout({ children, role, navItems, userName = '
     if (roleLoaded && userRole !== role) {
       setRedirecting(true);
       console.warn(`Role mismatch: user has ${userRole}, dashboard requires ${role}. Redirecting to /${userRole || 'login'}...`);
-      router.push(`/${userRole || 'login'}`);
+      window.location.replace(`/${userRole || 'login'}`);
     }
-  }, [roleLoaded, userRole, role, router, redirecting]);
+  }, [roleLoaded, userRole, role, redirecting]);
 
   const handleLogout = async () => {
     if (signingOut.current) return;
     signingOut.current = true;
-    await fetch('/api/auth/logout', {
-      method: 'POST',
-      headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
-    }).catch(() => null);
-    await signOut(auth);
-    window.location.replace('/login');
+    setSigningOutNow(true);
+    setLogoutError(null);
+    beginPortalSignOut();
+    try {
+      // Stop local Firebase auth first, then clear the cookie *after* all older
+      // observer writes. Verify the clear before returning to the role chooser.
+      await signOut(auth);
+      await clearPortalSession(idToken);
+      let check = await readPortalSession();
+      if (check.status!==401) {
+        await clearPortalSession(idToken);
+        check = await readPortalSession();
+      }
+      if (check.status!==401) throw new Error('Browser session clear was not confirmed.');
+      window.location.replace('/login');
+    } catch {
+      finishPortalSignOut();
+      signingOut.current = false;
+      setSigningOutNow(false);
+      setLogoutError('Sign-out could not be confirmed. Retry to clear the browser session.');
+    }
   };
 
-  const handleMarkAllRead = () => {
-    notificationService.markAllAsRead();
-    setUnreadCount(0);
-  };
+  // A transient backend or local persistence error is not a logout. Hide all
+  // operational portal content until its identity is verified again.
+  if (!roleLoaded || userRole!==role || redirecting || signingOutNow || logoutError) {
+    return <main className="min-h-screen flex items-center justify-center bg-[#f6f8fb] p-6"><section className="glass rounded-2xl p-6 max-w-md text-center space-y-4">
+      <h1 className="text-xl font-bold text-[#0f172a]">{logoutError?'Sign-out needs confirmation':authError?'Session verification unavailable':'Verifying CampBus session'}</h1>
+      <p className="text-sm text-[#64748b]" role="status">{logoutError||authError||'Please wait…'}</p>
+      {logoutError?<button type="button" className="btn-primary px-4 py-2" onClick={handleLogout}>Retry sign out</button>:authError?<div className="flex flex-wrap gap-2 justify-center"><button type="button" className="btn-primary px-4 py-2" onClick={retryVerification}>Retry verification</button><button type="button" className="btn-ghost px-4 py-2" onClick={()=>window.location.replace('/login')}>Sign in again</button></div>:null}
+    </section></main>;
+  }
 
   return (
-    <div className="min-h-[100dvh] bg-[#f6f8fb] flex relative overflow-x-clip">
-      <DashboardBg />
+    <div className="dashboard-shell min-h-[100dvh] bg-[#f6f8fb] flex relative overflow-x-clip">
+
+
+      <DashboardBg/>
 
       {/* Ambient overlay */}
       <div className="fixed inset-0 pointer-events-none z-0" style={{
@@ -140,13 +160,14 @@ export default function DashboardLayout({ children, role, navItems, userName = '
         </div>
 
         {/* Nav */}
-        <nav aria-label={`${role} navigation`} className="flex-1 p-3 lg:p-4 space-y-1 overflow-y-auto">
+        {role === 'admin' ? <AdminSidebarNavigation pathname={pathname} sidebarOpen={sidebarOpen} closeSidebar={() => setSidebarOpen(false)} color={color}/> : <nav aria-label={`${role} navigation`} className="flex-1 p-3 lg:p-4 space-y-1 overflow-y-auto">
           {navItems.map((item) => {
             const active = pathname === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 onClick={() => setSidebarOpen(false)}
                 className={`flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
                   active
@@ -154,22 +175,22 @@ export default function DashboardLayout({ children, role, navItems, userName = '
                     : 'text-[#64748b] hover:text-[#0f172a] hover:bg-[#f1f5f9]'
                 }`}
               >
-                <span className="text-base">{item.icon}</span>
+                <span aria-hidden="true" className="text-base">{item.icon}</span>
                 {item.label}
                 {active && <span className="ml-auto w-1.5 h-1.5 rounded-full" style={{background:color}}/>}
               </Link>
             );
           })}
-        </nav>
+        </nav>}
 
         {/* User */}
         <div className="p-4 border-t border-[#e2e8f0]">
           <div className="flex items-center gap-3 bg-[#f8fafc] rounded-xl p-3 border border-[#e2e8f0]">
             <div className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold text-white" style={{background:color}}>
-              {userName.charAt(0).toUpperCase()}
+              {visibleName.charAt(0).toUpperCase()}
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-semibold text-[#0f172a] truncate">{userName}</div>
+              <div className="text-sm font-semibold text-[#0f172a] truncate">{visibleName}</div>
               <div className="text-xs text-[#94a3b8] capitalize">{role}</div>
             </div>
             <button type="button" aria-label="Sign out" onClick={handleLogout} className="text-[#94a3b8] hover:text-red-500 transition-colors text-base">⏏</button>
@@ -193,8 +214,7 @@ export default function DashboardLayout({ children, role, navItems, userName = '
             ☰
           </button>
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#059669] animate-pulse"/>
-            <span className="text-xs text-[#64748b] font-medium">Live{clock ? ` · ${clock}` : ''}</span>
+            <span className="w-2 h-2 rounded-full bg-[#059669] animate-pulse"/><PortalClock connected={userRole===role}/>
           </div>
           <div className="flex items-center gap-3 relative" ref={notificationsRef}>
             <div className="relative">
@@ -216,52 +236,38 @@ export default function DashboardLayout({ children, role, navItems, userName = '
                   <div className="px-4 py-3 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
                     <span className="font-semibold text-[#0f172a] text-sm">Notifications</span>
                     <button
-                      onClick={handleMarkAllRead}
+                      onClick={() => void markAll()}
                       className="text-xs text-[#64748b] hover:text-[#0f172a] transition-colors font-medium"
                     >
                       Mark all read
                     </button>
                   </div>
                   <div className="max-h-80 overflow-y-auto">
-                    {notificationService.getUnreadNotifications().length === 0 ? (
-                      <div className="p-8 text-center text-[#94a3b8]">
-                        <div className="text-4xl mb-2">🔔</div>
-                        <p className="text-sm">No unread notifications</p>
-                      </div>
-                    ) : (
-                      notificationService.getAllNotifications().slice(0, 5).map((n) => (
-                        <div
-                          key={n.id}
-                          onClick={() => {
-                            notificationService.markAsRead(n.id);
-                            setUnreadCount(notificationService.getUnreadNotifications().length);
-                            setNotificationsOpen(false);
-                          }}
-                          className="p-4 border-b border-[#f1f5f9] hover:bg-[#f8fafc] transition-colors cursor-pointer last:border-0"
-                        >
+                    {notificationsError ? <p className="p-5 text-sm text-red-700">{notificationsError}</p> :
+                      notificationsLoading ? <p className="p-5 text-sm text-[#64748b]">Loading notifications…</p> :
+                      items.length === 0 ? <div className="p-8 text-center text-[#94a3b8]"><div className="text-4xl mb-2">🔔</div><p className="text-sm">No notifications recorded</p></div> :
+                      items.slice(0,5).map(n => {
+                        const appearance=notificationAppearance(n.type);
+                        return <button type="button" key={n.id} onClick={() => {void mark(n.id);setNotificationsOpen(false);}}
+                          className="w-full text-left p-4 border-b border-[#f1f5f9] hover:bg-[#f8fafc] transition-colors last:border-0">
                           <div className="flex items-start gap-3">
-                            <span className="text-xl mt-0.5">{notificationService.getNotificationIcon(n.type)}</span>
+                            <span aria-hidden="true" className="text-xl mt-0.5">{appearance.icon}</span>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 mb-1">
-                                <span className={`text-sm font-semibold ${notificationService.getNotificationColor(n.type)}`}>
-                                  {n.title}
-                                </span>
+                                <span className={`text-sm font-semibold ${appearance.color}`}>{n.title}</span>
                                 {!n.read && <span className="w-2 h-2 rounded-full bg-[#00C853]"/>}
                               </div>
                               <p className="text-xs text-[#64748b] mb-2">{n.message}</p>
-                              <div className="flex items-center gap-2 text-[10px] text-[#94a3b8]">
-                                <span>{formatTimeAgo(n.timestamp)}</span>
-                                {n.busNumber && <span>• {n.busNumber}</span>}
-                              </div>
+                              <span className="text-[10px] text-[#94a3b8]">{formatTimeAgo(n.timestamp)}</span>
                             </div>
                           </div>
-                        </div>
-                      ))
-                    )}
+                        </button>;
+                      })
+                    }
                   </div>
                   <div className="p-3 border-t border-[#e2e8f0] bg-[#f8fafc]">
                     <Link
-                      href="/student/notifications"
+                      href={`/${role}/notifications`}
                       onClick={() => setNotificationsOpen(false)}
                       className="block w-full text-center text-xs font-semibold text-[#0f172a] hover:text-[#00C853] transition-colors"
                     >
@@ -272,7 +278,7 @@ export default function DashboardLayout({ children, role, navItems, userName = '
               )}
             </div>
             <div className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold text-white" style={{background:color}}>
-              {userName.charAt(0).toUpperCase()}
+              {visibleName.charAt(0).toUpperCase()}
             </div>
           </div>
         </header>

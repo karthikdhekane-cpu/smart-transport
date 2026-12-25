@@ -53,7 +53,7 @@ class AttendanceService implements IAttendanceService {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(event));
     const scanId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
     const { attendance } = await apiRequest<{ attendance: AttendanceRecord }>('/api/attendance', {
-      method: 'POST', body: { studentId, status: 'picked_up', method, scanId, stopId },
+      method: 'POST', body: { studentId, tripId:trip.id, status: 'picked_up', method, scanId, stopId },
     });
     return { success: true, message: 'Pickup recorded', recordId: attendance.id };
   }

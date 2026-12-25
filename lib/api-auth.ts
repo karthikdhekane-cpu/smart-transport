@@ -79,39 +79,48 @@ export async function readApiBody(request: NextRequest, fields: readonly string[
   return Object.fromEntries(Object.entries(body));
 }
 
-export async function assignedBusIds(user: { uid: string; role: UserRole; profile: FirebaseFirestore.DocumentData }) {
+export async function assignedBusIds(user: { uid: string; role: UserRole; profile: FirebaseFirestore.DocumentData }, transaction?: FirebaseFirestore.Transaction) {
   if (user.role === 'driver') {
-    const driver = await adminFirestore.collection('drivers').where('userId', '==', user.uid).limit(2).get();
+    const query = adminFirestore.collection('drivers').where('userId', '==', user.uid).limit(2);
+    const driver = await (transaction ? transaction.get(query) : query.get());
     if (driver.size !== 1) return [];
     const busId = driver.docs[0].get('busId');
     if (!validId(busId)) return [];
-    const bus = await adminFirestore.collection('buses').doc(busId).get();
+    const ref = adminFirestore.collection('buses').doc(busId);
+    const bus = await (transaction ? transaction.get(ref) : ref.get());
     return bus.get('driverId') === driver.docs[0].id ? [busId] : [];
   }
   if (user.role === 'student') {
-    const students = await adminFirestore.collection('students').where('userId', '==', user.uid).limit(2).get();
+    const query = adminFirestore.collection('students').where('userId', '==', user.uid).limit(2);
+    const students = await (transaction ? transaction.get(query) : query.get());
     const busId = students.size === 1 ? students.docs[0].get('busId') : null;
     return validId(busId) ? [busId] : [];
   }
   if (user.role === 'parent') {
-    const students = await linkedStudentIds(user);
+    const students = await linkedStudentIds(user, transaction);
     const records = await Promise.all(students.map((id) => adminFirestore.collection('students').doc(id).get()));
     return records.map((record) => record.get('busId')).filter(validId);
   }
   return [];
 }
 
-export async function linkedStudentIds(user: { uid: string; profile: FirebaseFirestore.DocumentData }) {
+export async function linkedStudentIds(user: { uid: string; profile: FirebaseFirestore.DocumentData }, transaction?: FirebaseFirestore.Transaction) {
   const id = user.profile.parentId ?? user.uid;
   if (!validId(id)) return [];
-  const parent = await adminFirestore.collection('parents').doc(id).get();
+  const ref = adminFirestore.collection('parents').doc(id);
+  const parent = await (transaction ? transaction.get(ref) : ref.get());
   const ids: unknown = parent.get('studentIds');
   return parent.get('userId') === user.uid && Array.isArray(ids) ? ids.filter(validId) : [];
 }
 
 export function setPortalToken(request: NextRequest, response: NextResponse, token = '', maxAge = 0) {
-  if (request.headers.get('sec-fetch-site') === 'same-origin') {
-    response.cookies.set('auth_token', token, {
+  const site = request.headers.get('sec-fetch-site');
+  const origin = request.headers.get('origin');
+  // Older WebKit versions may omit Fetch Metadata; allow an exact same-origin
+  // Origin header only when that metadata is absent. Cross-origin requests
+  // still cannot create or clear a browser session.
+  if (site === 'same-origin' || (!site && origin === request.nextUrl.origin)) {
+    response.cookies.set('campbus_portal_session', token, {
       httpOnly: true, sameSite: 'strict', path: '/', maxAge,
       secure: process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_MODE !== 'true',
     });

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /* ─ types ─ */
 interface Vec2 { x: number; y: number }
@@ -159,6 +159,18 @@ function drawBus(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: numbe
 }
 
 export default function HeroCanvas() {
+  const [enabled,setEnabled] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    const update = () => setEnabled(media.matches);
+    update();
+    media.addEventListener('change',update);
+    return () => media.removeEventListener('change',update);
+  }, []);
+  return enabled ? <HeroCanvasDesktop/> : null;
+}
+
+function HeroCanvasDesktop() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef(0);
   const mouse = useRef<Vec2>({ x: 0.5, y: 0.5 });
@@ -168,7 +180,7 @@ export default function HeroCanvas() {
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext('2d', { alpha: true })!;
     let W = 0, H = 0;
-    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const DPR = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1 : 2);
 
     const resize = () => {
       W = canvas.offsetWidth;
@@ -209,7 +221,7 @@ export default function HeroCanvas() {
     /* ─ particles ─ */
     const particles: Particle[] = [];
     const spawnParticle = () => {
-      if (particles.length > 80) return;
+      if (particles.length > (window.innerWidth < 768 ? 32 : 80)) return;
       const li = Math.floor(Math.random() * LANES.length);
       const t = Math.random();
       const pos = bezier(LANES[li], t, W, H);
@@ -236,7 +248,7 @@ export default function HeroCanvas() {
     /* ─ light streaks ─ */
     const streaks: LightStreak[] = [];
     const spawnStreak = () => {
-      if (streaks.length > 12) return;
+      if (streaks.length > (window.innerWidth < 768 ? 6 : 12)) return;
       streaks.push({
         x: Math.random() * W,
         y: H * (0.1 + Math.random() * 0.8),
@@ -390,7 +402,7 @@ export default function HeroCanvas() {
         }
 
         /* motion blur ghost */
-        if (bus.trailPts.length > 8) {
+        if (window.innerWidth >= 768 && bus.trailPts.length > 8) {
           const ghost = bus.trailPts[bus.trailPts.length - 8];
           drawBus(ctx, ghost.x, ghost.y, bus.width * 1.05, bus.height, bus.color, 0.06, 3);
         }
@@ -420,9 +432,24 @@ export default function HeroCanvas() {
       rafRef.current = requestAnimationFrame(draw);
     };
 
-    draw();
+    // The hero's animation only needs to render while it is actually visible.
+    // Keep the same canvas and resume from the last frame when scrolling back.
+    let inView = true;
+    const syncAnimation = () => {
+      cancelAnimationFrame(rafRef.current);
+      if (inView && !document.hidden) rafRef.current = requestAnimationFrame(draw);
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      syncAnimation();
+    }, { threshold: 0 });
+    observer.observe(canvas);
+    document.addEventListener('visibilitychange', syncAnimation);
+    syncAnimation();
 
     return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', syncAnimation);
       cancelAnimationFrame(rafRef.current);
       window.removeEventListener('resize', resize);
       window.removeEventListener('mousemove', onMouse);

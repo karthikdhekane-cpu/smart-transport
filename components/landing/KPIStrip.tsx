@@ -1,5 +1,6 @@
 'use client';
 import { motion } from 'framer-motion';
+import { useLandingMotion } from './useLandingMotion';
 
 interface StatItem {
   value: string;
@@ -13,6 +14,7 @@ const colorMap = {
 };
 
 export default function KPIStrip() {
+  const { mobile, viewport, transition } = useLandingMotion();
   const stats: StatItem[] = [
     { value: '480+', label: 'Students Tracked' },
     { value: '12', label: 'Active Buses' },
@@ -25,14 +27,16 @@ export default function KPIStrip() {
   return (
     <div className="border-y border-[#e2e8f0] bg-white py-6 px-6">
       <div className="max-w-[1400px] mx-auto">
+        <div className="text-[10px] text-[#64748b] font-medium mb-2 text-center md:text-left">Demo statistics · sample data</div>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-x-8 gap-y-4 items-center">
           {stats.map((stat, i) => (
             <motion.div
               key={stat.label}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.05, duration: 0.5 }}
+              data-landing-reveal
+              initial={mobile ? false : { opacity: 0, y: 20 }}
+              whileInView={mobile ? undefined : { opacity: 1, y: 0 }}
+              viewport={viewport}
+              transition={transition({ delay: i * 0.05, duration: 0.5 })}
               className="flex flex-col items-center md:items-start"
             >
               <span className={`text-[20px] md:text-[24px] font-black ${colorMap[stat.color || 'green']} mb-0.5`}>
